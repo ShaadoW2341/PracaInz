@@ -22,7 +22,7 @@ public class MapService {
 
     private static final String MAP_SELECT = "SELECT m.*,u.username owner_username, (SELECT count(*) FROM observations o WHERE o.map_id=m.id) observation_count FROM mushroom_maps m JOIN app_users u ON u.id=m.owner_id ";
     private static final RowMapper<MapView> MAP_ROW = (rs,n) -> new MapView(rs.getObject("id",UUID.class),rs.getString("name"),rs.getString("description"),rs.getBoolean("is_default"),rs.getLong("observation_count"),true,rs.getString("owner_username"),MapPrecision.EXACT);
-    private static final RowMapper<Observation> OBS_ROW = (rs,n) -> new Observation(rs.getObject("id",UUID.class),rs.getObject("map_id",UUID.class),rs.getLong("species_id"),rs.getString("polish_name"),rs.getString("latin_name"),rs.getInt("quantity"),rs.getObject("observed_on",LocalDate.class),rs.getString("description"),rs.getDouble("lat"),rs.getDouble("lon"));
+    public static final RowMapper<Observation> OBS_ROW = (rs,n) -> new Observation(rs.getObject("id",UUID.class),rs.getObject("map_id",UUID.class),rs.getLong("species_id"),rs.getString("polish_name"),rs.getString("latin_name"),rs.getInt("quantity"),rs.getObject("observed_on",LocalDate.class),rs.getString("description"),rs.getDouble("lat"),rs.getDouble("lon"));
 
     public void ensureDefault(UUID owner) {
         jdbc.update("INSERT INTO mushroom_maps(id,owner_id,name,is_default) VALUES (:id,:owner,'Moje znaleziska',true) ON CONFLICT(owner_id) WHERE is_default DO NOTHING",Map.of("id",UUID.randomUUID(),"owner",owner));
@@ -105,7 +105,7 @@ public class MapService {
     public Page<Observation> observations(UUID owner, UUID map, Long species, LocalDate from, LocalDate to, String bbox, int page, int size) {
         var permission=access.read(owner,map); pagination(page,size);
         var params = new MapSqlParameterSource("map",map).addValue("limit",size).addValue("offset",page*size);
-        String where = filter(params,species,from,to,bbox,permission);
+        String where = ObservationQuery.filter(params,species,from,to,bbox,permission);
         long total = jdbc.queryForObject("SELECT count(*) FROM observations o "+where,params,Long.class);
         var items = jdbc.query(observationSelect(permission)+where+" ORDER BY o.observed_on DESC,o.created_at DESC,o.id LIMIT :limit OFFSET :offset",params,OBS_ROW);
         return new Page<>(items,total,page,size);
@@ -114,28 +114,12 @@ public class MapService {
         var permission=access.read(owner,map);
         if (bbox == null || bbox.isBlank()) throw invalid("Wskaż obszar mapy.");
         var params = new MapSqlParameterSource("map",map);
-        var rows = jdbc.query(observationSelect(permission)+filter(params,species,from,to,bbox,permission)+" ORDER BY o.id LIMIT 1001",params,OBS_ROW);
+        var rows = jdbc.query(observationSelect(permission)+ObservationQuery.filter(params,species,from,to,bbox,permission)+" ORDER BY o.id LIMIT 1001",params,OBS_ROW);
         var features = rows.stream().limit(1000).map(o -> new Feature("Feature",o.id(),new Geometry("Point",List.of(o.longitude(),o.latitude())),Map.<String,Object>of("id",o.id(),"speciesName",o.speciesName(),"quantity",o.quantity(),"observedOn",o.observedOn()))).toList();
         return new GeoJson("FeatureCollection",features,rows.size()>1000,1000);
     }
-    private String observationSelect(Access permission) {
+    public static String observationSelect(Access permission) {
         return "SELECT o.id,o.map_id,o.species_id,o.quantity,o.observed_on,"+(permission.coarse() ? "''::text" : "o.description")+" description,s.polish_name,s.latin_name,ST_Y("+permission.locationSql()+") lat,ST_X("+permission.locationSql()+") lon FROM observations o JOIN mushroom_species s ON s.id=o.species_id ";
-    }
-    private String filter(MapSqlParameterSource params, Long species, LocalDate from, LocalDate to, String bbox,Access permission) {
-        if (from != null && to != null && from.isAfter(to)) throw invalid("Początek zakresu dat musi poprzedzać koniec.");
-        String sql = "WHERE o.map_id=:map";
-        if (species != null) { sql+=" AND o.species_id=:species"; params.addValue("species",species); }
-        if (from != null) { sql+=" AND o.observed_on>=:from"; params.addValue("from",from); }
-        if (to != null) { sql+=" AND o.observed_on<=:to"; params.addValue("to",to); }
-        if (bbox != null && !bbox.isBlank()) {
-            double[] b;
-            try { b = Arrays.stream(bbox.split(",",-1)).mapToDouble(Double::parseDouble).toArray(); }
-            catch (NumberFormatException e) { throw invalid("Nieprawidłowy obszar mapy."); }
-            if (b.length != 4 || Arrays.stream(b).anyMatch(v -> !Double.isFinite(v)) || b[0]<-180 || b[2]>180 || b[1]<-90 || b[3]>90 || b[0]>=b[2] || b[1]>=b[3] || b[2]-b[0]>120 || b[3]-b[1]>80) throw invalid("Nieprawidłowy lub zbyt duży obszar. Przybliż mapę.");
-            params.addValue("west",b[0]).addValue("south",b[1]).addValue("east",b[2]).addValue("north",b[3]);
-            sql+=" AND "+permission.locationSql()+" && ST_MakeEnvelope(:west,:south,:east,:north,4326)";
-        }
-        return sql;
     }
     private void pagination(int page,int size) { if (page<0 || page>100000 || size<1 || size>100) throw invalid("Nieprawidłowy numer lub rozmiar strony."); }
     private String name(String name) { if (name.trim().isEmpty()) throw invalid("Podaj nazwę mapy."); return name.trim(); }

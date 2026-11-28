@@ -4,14 +4,15 @@ import type { Features } from './api';
 import type { Coordinates } from './ObservationForm';
 
 const empty = { type: 'FeatureCollection' as const, features: [] };
-export function InteractiveMap({ data, selectedId, focus, mapId, readOnly=false, onPick, onSelect, onBounds }: {
+export function InteractiveMap({ data, selectedId, focus, mapId, readOnly=false, heatmap=false, markerHint, onLocate, searchCenter, onPick, onSelect, onBounds }: {
   data?: Features; selectedId?: string; focus?: Coordinates; mapId?: string; readOnly?: boolean;
+  heatmap?: boolean; markerHint?: string; onLocate?: (point: Coordinates) => void; searchCenter?: Coordinates;
   onPick: (point: Coordinates) => void; onSelect: (id: string) => void; onBounds: (bbox: string) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<LibreMap | null>(null);
   const popup = useRef<Popup | null>(null);
-  const callbacks = useRef({onPick,onSelect,onBounds,readOnly}); callbacks.current={onPick,onSelect,onBounds,readOnly};
+  const callbacks = useRef({onPick,onSelect,onBounds,readOnly,onLocate,heatmap}); callbacks.current={onPick,onSelect,onBounds,readOnly,onLocate,heatmap};
   const currentData = useRef(data); currentData.current=data;
   const [ready,setReady] = useState(false);
   const [error,setError] = useState('');
@@ -34,6 +35,13 @@ export function InteractiveMap({ data, selectedId, focus, mapId, readOnly=false,
       };
       view.on('load',()=>{
         view.addSource('findings',{type:'geojson',data:currentData.current ?? empty,cluster:true,clusterMaxZoom:13,clusterRadius:45});
+        view.addSource('density',{type:'geojson',data:currentData.current ?? empty});
+        view.addLayer({id:'finding-heatmap',type:'heatmap',source:'density',layout:{visibility:callbacks.current.heatmap ? 'visible' : 'none'},paint:{
+          'heatmap-weight':1,'heatmap-intensity':1,'heatmap-radius':30,'heatmap-opacity':0.8,
+          'heatmap-color':['interpolate',['linear'],['heatmap-density'],0,'rgba(40,90,60,0)',0.2,'#6b9f69',0.4,'#b6ce65',0.65,'#f0ce58',0.85,'#e28b37',1,'#bb4937']
+        }});
+        view.addSource('search-center',{type:'geojson',data:empty});
+        view.addLayer({id:'search-center',type:'circle',source:'search-center',paint:{'circle-radius':8,'circle-color':'#385a83','circle-stroke-width':3,'circle-stroke-color':'#fff'}});
         view.addLayer({id:'finding-clusters',type:'circle',source:'findings',filter:['has','point_count'],paint:{'circle-color':'#345a3e','circle-radius':22,'circle-stroke-color':'#eef0dd','circle-stroke-width':3}});
         view.addLayer({id:'finding-count',type:'symbol',source:'findings',filter:['has','point_count'],layout:{'text-field':['get','point_count_abbreviated'],'text-size':13},paint:{'text-color':'#ffffff'}});
         view.addLayer({id:'finding-points',type:'circle',source:'findings',filter:['!', ['has','point_count']],paint:{'circle-color':'#64834c','circle-radius':9,'circle-stroke-color':'#fff','circle-stroke-width':3}});
@@ -43,6 +51,11 @@ export function InteractiveMap({ data, selectedId, focus, mapId, readOnly=false,
       view.on('click',event=>{
         if (!view.getLayer('finding-points')) return;
         popup.current?.remove(); popup.current=null;
+        if(callbacks.current.onLocate){
+          const location=event.lngLat.wrap();
+          callbacks.current.onLocate({latitude:Number(location.lat.toFixed(6)),longitude:Number(location.lng.toFixed(6))});return;
+        }
+        if(callbacks.current.heatmap)return;
         const hit=view.queryRenderedFeatures(event.point,{layers:['finding-clusters','finding-points']})[0];
         if (hit?.properties?.cluster_id != null && hit.geometry.type==='Point') {
           const center=hit.geometry.coordinates as [number,number];
@@ -74,13 +87,22 @@ export function InteractiveMap({ data, selectedId, focus, mapId, readOnly=false,
     return ()=>{disposed=true;popup.current?.remove();popup.current=null;map.current?.remove();map.current=null;};
   },[styleUrl]);
   useEffect(()=>{popup.current?.remove();popup.current=null;},[mapId,selectedId,readOnly]);
-  useEffect(()=>{if(ready && map.current?.getSource('findings'))(map.current.getSource('findings') as GeoJSONSource).setData(data ?? empty);},[data,ready]);
+  useEffect(()=>{if(ready)for(const source of ['findings','density'])if(map.current?.getSource(source))(map.current.getSource(source) as GeoJSONSource).setData(data ?? empty);},[data,ready]);
+  useEffect(()=>{
+    if(!ready || !map.current)return;
+    for(const layer of ['finding-clusters','finding-count','finding-points'])map.current.setLayoutProperty(layer,'visibility',heatmap ? 'none' : 'visible');
+    map.current.setLayoutProperty('finding-heatmap','visibility',heatmap ? 'visible' : 'none');
+    popup.current?.remove();popup.current=null;
+  },[heatmap,ready]);
+  useEffect(()=>{
+    if(ready && map.current?.getSource('search-center'))(map.current.getSource('search-center') as GeoJSONSource).setData(searchCenter ? {type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Point',coordinates:[searchCenter.longitude,searchCenter.latitude]},properties:{}}]} : empty);
+  },[searchCenter,ready]);
   useEffect(()=>{if(ready && map.current?.getLayer('finding-points'))map.current.setPaintProperty('finding-points','circle-color',['case',['==',['get','id'],selectedId ?? ''],'#b7803d','#64834c']);},[selectedId,ready]);
   useEffect(()=>{if(ready && focus)map.current?.easeTo({center:[focus.longitude,focus.latitude],zoom:Math.max(map.current.getZoom(),10)});},[focus?.latitude,focus?.longitude,ready]);
   return <section className="map-card interactive-map" aria-label="Mapa Twoich znalezisk"><div className="map-canvas" ref={container} />
     {!styleUrl && <div className="map-empty"><h3>Mapa jest niedostępna</h3><p>Możesz nadal dodać znalezisko, korzystając z lokalizacji GPS w formularzu.</p></div>}
     {styleUrl && !ready && !error && <span className="map-label" role="status">Wczytywanie mapy…</span>}
     {error && <p className="map-error" role="alert">{error}</p>}
-    {ready && <span className="map-label">{readOnly ? 'Wybierz znacznik, aby zobaczyć znalezisko' : 'Kliknij mapę, a następnie „Dodaj znalezisko”'}</span>}
+    {ready && <span className="map-label">{onLocate ? 'Kliknij mapę, aby wskazać środek wyszukiwania' : heatmap ? 'Gęstość zarejestrowanych obserwacji' : markerHint ?? (readOnly ? 'Wybierz znacznik, aby zobaczyć znalezisko' : 'Kliknij mapę, a następnie „Dodaj znalezisko”')}</span>}
   </section>;
 }

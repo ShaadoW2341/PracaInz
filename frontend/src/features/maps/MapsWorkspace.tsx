@@ -30,6 +30,7 @@ export function MapsWorkspace() {
   const [filters,setFilters]=useState<api.Filters>(emptyFilters);
   const [page,setPage]=useState(0);
   const [bbox,setBbox]=useState('');
+  const [heatmap,setHeatmap]=useState(false);
   const list=useQuery({queryKey:['maps',id,'observations',precision,filters,page],queryFn:()=>api.observations(id!,filters,page),enabled:!!id && selectedMap.isSuccess,refetchInterval:readOnly ? 15000 : false,retry:false});
   const features=useQuery({queryKey:['maps',id,'geojson',precision,filters,bbox],queryFn:()=>api.geoJson(id!,filters,bbox),enabled:!!id && !!bbox && selectedMap.isSuccess,refetchInterval:readOnly ? 15000 : false,retry:false});
   const [selectedId,setSelectedId]=useState<string>();
@@ -83,6 +84,7 @@ export function MapsWorkspace() {
     {(failed || logoutError) && <p className="auth-error" role="alert">{logoutError || failed?.message}{failed instanceof ApiError && failed.status===401 && <Link to="/login"> Zaloguj się ponownie.</Link>}</p>}
     {maps.isPending && <p role="status">Wczytywanie map…</p>}
     <div className="map-picker"><label>Wybierz mapę<select aria-label="Wybierz mapę" value={id ?? ''} onChange={e=>switchMap(e.target.value)}>{routeId && !maps.data?.items.some(m=>m.id===routeId) && selectedMap.data && <option value={routeId}>{selectedMap.data.name}</option>}{maps.data?.items.map(m=><option key={m.id} value={m.id}>{m.name}{m.isDefault?' · domyślna':''}</option>)}</select></label>
+      {selectedMap.isSuccess && <Link className="secondary-button" to={`/app/maps/${id}/analytics`}><Icon name="chart" size={16} /> Statystyki i analiza</Link>}
       {canEdit && selectedMap.data && <><button className="secondary-button" onClick={()=>{setEditingMap(selectedMap.data);setEditor('map');setConfirmation(null);}}>Ustawienia mapy</button><button className="secondary-button" onClick={()=>setSharingOpen(true)}>Udostępnij</button>{!selectedMap.data.isDefault && <button className="text-button danger" onClick={()=>{setConfirmation('map');deletion.reset();}}>Usuń mapę</button>}</>}
       {maps.data && maps.data.total>50 && <div className="pagination"><button disabled={mapPage===0} onClick={()=>setMapPage(v=>v-1)}>Poprzednie mapy</button><button disabled={(mapPage+1)*50>=maps.data.total} onClick={()=>setMapPage(v=>v+1)}>Kolejne mapy</button></div>}
     </div>
@@ -90,7 +92,8 @@ export function MapsWorkspace() {
       <section className="map-section"><div className="map-toolbar"><div className="map-title"><Icon name="map" /><h2>{selectedMap.data?.name ?? 'Twoja mapa'}</h2></div>{canEdit && <button className="auth-submit compact-button" disabled={species.isPending} onClick={()=>pick()}>Dodaj znalezisko</button>}</div>
         {selectedMap.data?.description && <p className="map-description">{selectedMap.data.description}</p>}
         <div className="filter-bar live-filters"><label>Gatunek<select value={filters.speciesId} onChange={e=>filter({speciesId:e.target.value})}><option value="">Wszystkie gatunki</option>{species.data?.map(s=><option key={s.id} value={s.id}>{s.polishName}</option>)}</select></label><label>Od<input type="date" value={filters.from} onChange={e=>filter({from:e.target.value})} /></label><label>Do<input type="date" value={filters.to} onChange={e=>filter({to:e.target.value})} /></label><button className="text-button" onClick={()=>{setFilters(emptyFilters);setPage(0);}}>Wyczyść</button></div>
-        <InteractiveMap readOnly={!canEdit} mapId={id} data={features.data} selectedId={selectedId} focus={detail} onPick={point=>{if(canEdit)pick(point);}} onSelect={select} onBounds={setBbox} />
+        <div className="map-mode workspace-map-mode" role="group" aria-label="Sposób prezentacji mapy"><button aria-pressed={!heatmap} onClick={()=>setHeatmap(false)}>Znaczniki</button><button aria-pressed={heatmap} onClick={()=>setHeatmap(true)}>Heatmapa</button>{heatmap && <span>Gęstość obserwacji, niezależnie od liczby sztuk</span>}</div>
+        <InteractiveMap readOnly={!canEdit} heatmap={heatmap} mapId={id} data={features.data} selectedId={selectedId} focus={detail} onPick={point=>{if(canEdit)pick(point);}} onSelect={select} onBounds={setBbox} />
         <div className="map-footer"><span>{features.isFetching ? 'Wczytywanie punktów…' : `${features.data?.features.length ?? 0} punktów w widocznym obszarze`}</span><span><Icon name="lock" size={12} /> {readOnly ? 'Tylko odczyt' : 'Twoja mapa'}</span></div>
         {(!bbox || features.data?.truncated) && <p className="stage-note">Przybliż mapę, aby zobaczyć wszystkie punkty. Jednorazowo wyświetlamy maksymalnie 1000 obserwacji.</p>}
       </section>

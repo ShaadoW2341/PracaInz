@@ -7,6 +7,8 @@ import { EmailVerificationPage } from '../features/auth/EmailVerificationPage';
 import { AdminRoute } from '../features/admin/AdminRoute';
 import { AdminPage } from '../features/admin/AdminPage';
 import { SharedMaps } from '../features/sharing/SharedMaps';
+import { lazy, Suspense } from 'react';
+const AnalyticsPage=lazy(()=>import('../features/analytics/AnalyticsPage').then(module=>({default:module.AnalyticsPage})));
 
 export function App() {
   return <AuthProvider><Routes>
@@ -18,6 +20,7 @@ export function App() {
       <Route path="/app" element={<Home />} />
       <Route path="/app/maps" element={<Home />} />
       <Route path="/app/maps/:id" element={<Home />} />
+      <Route path="/app/maps/:id/analytics" element={<Suspense fallback={<main className="session-screen" role="status">Wczytywanie analizy…</main>}><AnalyticsPage /></Suspense>} />
       <Route path="/app/shared" element={<SharedMaps />} />
       <Route element={<AdminRoute />}><Route path="/app/admin" element={<AdminPage />} /></Route>
     </Route>
