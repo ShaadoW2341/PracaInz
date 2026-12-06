@@ -19,6 +19,9 @@ public class AppUser {
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 10) private UserRole role = UserRole.USER;
     @Column(name = "account_enabled", nullable = false) private boolean accountEnabled = true;
     @Column(name = "auth_version", nullable = false) private int authVersion;
+    @Column(name = "password_reset_hash", length = 64) private String passwordResetHash;
+    @Column(name = "password_reset_expires_at") private Instant passwordResetExpiresAt;
+    @Column(name = "password_reset_sent_at") private Instant passwordResetSentAt;
 
     protected AppUser() {}
     public AppUser(String username, String email, String passwordHash) {
@@ -36,6 +39,13 @@ public class AppUser {
     public UserRole getRole() { return role; }
     public boolean isAccountEnabled() { return accountEnabled; }
     public int getAuthVersion() { return authVersion; }
+    public Instant getPasswordResetExpiresAt() { return passwordResetExpiresAt; }
+    public Instant getPasswordResetSentAt() { return passwordResetSentAt; }
+    public void issuePasswordReset(String hash,Instant now) {
+        passwordResetHash=hash; passwordResetSentAt=now; passwordResetExpiresAt=now.plusSeconds(1800);
+    }
+    public void clearPasswordReset() { passwordResetHash=null; passwordResetExpiresAt=null; }
+    public void resetPassword(String hash) { passwordHash=hash;authVersion++;clearPasswordReset(); }
     public Instant getVerificationExpiresAt() { return verificationExpiresAt; }
     public Instant getVerificationSentAt() { return verificationSentAt; }
     public void issueVerification(String hash, Instant now) {

@@ -495,6 +495,10 @@ h2 { font-size: 14px; font-weight: 600; color: #334431; }
 .nearby-total { font-size:14px; color:#49603e; margin:20px 0; }
 .detail-column { scroll-margin-top:20px; }
 .filters-toggle { display:none; }
+.camera-button { margin-top:10px; min-height:44px; }
+.export-panel { margin:12px 0 18px; }
+.export-actions { display:flex; align-items:center; gap:9px; flex-wrap:wrap; color:#5c7050; font-size:12px; }
+.export-actions button { min-height:40px; }
 @media(max-width:650px) {
   .filters-toggle { display:flex; align-items:center; justify-content:space-between; gap:15px; width:100%; min-height:44px; margin:4px 0 12px; padding:10px 12px; border:1px solid #d9e3cb; border-radius:6px; background:#eef3e6; color:#405d36; font:inherit; font-size:14px; cursor:pointer; }
   .filters-toggle>span:last-child { font-size:12px; }

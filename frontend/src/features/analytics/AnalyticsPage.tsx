@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../../components/Icon';
 import { CollapsibleFilters } from '../../components/CollapsibleFilters';
+import { ExportButtons } from '../maps/ExportButtons';
 import { ApiError } from '../../api/http';
 import { InteractiveMap } from '../maps/InteractiveMap';
 import type { Coordinates } from '../maps/ObservationForm';
@@ -56,6 +57,7 @@ export function AnalyticsWorkspace({id}:{id:string}) {
     {map.data?.canEdit===false && <section className="shared-access-note"><div><strong>Mapa od: {map.data.ownerUsername} · tylko odczyt</strong><p>{precision==='COARSE' ? 'Analizy przestrzenne i odległości bazują na lokalizacjach przybliżonych do siatki około 1 km.' : 'Analizy korzystają z dokładnych lokalizacji udostępnionych przez właściciela.'}</p></div></section>}
     <section className="card analytics-filters"><CollapsibleFilters label="Filtry analizy" activeCount={Object.values(filters).filter(Boolean).length+Number(inView)}><h2>Zakres analizy</h2><div className="filter-bar live-filters"><label>Gatunek<select value={filters.speciesId} onChange={e=>filter({speciesId:e.target.value})}><option value="">Wszystkie gatunki</option>{species.data?.map(s=><option key={s.id} value={s.id}>{s.polishName}</option>)}</select></label><label>Od<input type="date" value={filters.from} onChange={e=>filter({from:e.target.value})} /></label><label>Do<input type="date" value={filters.to} onChange={e=>filter({to:e.target.value})} /></label><button className="text-button" onClick={()=>{setFilters(emptyFilters);setInView(false);setPage(0);}}>Wyczyść filtry</button></div><label className="analytics-checkbox"><input type="checkbox" checked={inView} onChange={e=>setInView(e.target.checked)} /> Statystyki tylko dla widocznego obszaru mapy</label></CollapsibleFilters></section>
     {invalidDates && <p className="form-alert" role="alert">Data „Od” nie może być późniejsza niż data „Do”.</p>}
+    {map.isSuccess && <ExportButtons mapId={id} filters={filters} bbox={inView ? bbox : ''} disabled={invalidDates || (inView && !bbox)} />}
     {failed && <p className="form-alert" role="alert">{failed.message} <button className="text-button" onClick={()=>void client.invalidateQueries({queryKey:['maps']})}>Spróbuj ponownie</button></p>}
     {stats.isFetching && <p role="status">Wczytywanie statystyk…</p>}
     {inView && !bbox && <p className="stage-note">Przybliż mapę, aby wyznaczyć obszar statystyk.</p>}

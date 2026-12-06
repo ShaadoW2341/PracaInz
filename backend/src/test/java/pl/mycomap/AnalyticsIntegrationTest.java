@@ -119,4 +119,35 @@ class AnalyticsIntegrationTest {
                 mvc.perform(get(root+"/analytics/"+endpoint+"?"+query).with(user(owner))).andExpect(status().isBadRequest());
         mvc.perform(get(root+"/analytics/by-month?from=1000-01-01&to=2026-01-01").with(user(owner))).andExpect(status().isBadRequest());
     }
+    @Test void exportsRespectPrecisionFiltersCsvEscapingAndRevocation() throws Exception {
+        var owner=account();var reader=account();var stranger=account();var map=map(owner);
+        var id=point(map,2,7,"2026-01-03",52.704321,23.865123);
+        jdbc.update("UPDATE observations SET description=? WHERE id=?","=1+1",id);
+        String root="/api/maps/"+map+"/export";
+        var csv=mvc.perform(get(root).sessionAttr("unused",true).with(user(owner))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(header().string("Content-Disposition","attachment; filename=\"mycomap-observations.csv\"")).andReturn().getResponse().getContentAsString();
+        assertThat(csv).startsWith("\uFEFFid;").contains("\"'=1+1\"","52.704321","23.865123");
+        jdbc.update("INSERT INTO map_shares(id,map_id,shared_with_user_id) VALUES (?,?,?)",UUID.randomUUID(),map,reader.id());
+        var coarse=mvc.perform(get(root).with(user(reader))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(coarse).doesNotContain("52.704321","23.865123","=1+1").contains("COARSE");
+        var data=read(reader,root+"?format=geojson");
+        var masked=read(reader,"/api/observations/"+id);
+        assertThat(data.get("features").get(0).get("geometry").get("coordinates").get(0).asDouble()).isEqualTo(masked.get("longitude").asDouble());
+        assertThat(data.toString()).doesNotContain("52.704321","23.865123","=1+1","photos","email");
+        assertThat(read(reader,root+"?format=geojson&bbox=23.865122,52.704320,23.865124,52.704322").get("features").size()).isZero();
+        assertThat(read(owner,root+"?format=geojson&speciesId=3").get("features").size()).isZero();
+        jdbc.update("UPDATE map_shares SET precision='EXACT' WHERE map_id=?",map);
+        assertThat(read(reader,root+"?format=geojson").get("features").get(0).get("geometry").get("coordinates").get(1).asDouble()).isEqualTo(52.704321);
+        mvc.perform(get(root).with(user(stranger))).andExpect(status().isNotFound());mvc.perform(get(root)).andExpect(status().isUnauthorized());
+        jdbc.update("DELETE FROM map_shares WHERE map_id=?",map);
+        for(String format:List.of("csv","geojson"))mvc.perform(get(root).param("format",format).with(user(reader))).andExpect(status().isNotFound());
+    }
+    @Test void exportRejectsOversizedRequestsAndInvalidFiltersRatherThanTruncating() throws Exception {
+        var owner=account();var map=map(owner);
+        jdbc.update("INSERT INTO observations(id,map_id,species_id,quantity,observed_on,location) SELECT gen_random_uuid(),?,2,1,'2026-01-01',ST_SetSRID(ST_MakePoint(23,52),4326) FROM generate_series(1,10001)",map);
+        String path="/api/maps/"+map+"/export";
+        for(String format:List.of("csv","geojson"))mvc.perform(get(path).with(user(owner)).param("format",format)).andExpect(status().isPayloadTooLarge()).andExpect(jsonPath("$.code").value("EXPORT_TOO_LARGE"));
+        assertThat(read(owner,path+"?format=geojson&from=2026-02-01").get("features").size()).isZero();
+        for(String query:List.of("format=xml","from=2026-02-01&to=2026-01-01","bbox=bad"))mvc.perform(get(path+"?"+query).with(user(owner))).andExpect(status().isBadRequest());
+    }
 }

@@ -12,6 +12,7 @@ import { ObservationForm, type Coordinates } from './ObservationForm';
 import { PhotoGallery } from '../photos/PhotoGallery';
 import { EditorDialog } from '../../components/EditorDialog';
 import { CollapsibleFilters } from '../../components/CollapsibleFilters';
+import { ExportButtons } from './ExportButtons';
 import { SharingDialog } from '../sharing/SharingDialog';
 import * as api from './api';
 
@@ -109,6 +110,7 @@ export function MapsWorkspace() {
         {(!bbox || features.data?.truncated) && <p className="stage-note">Przybliż mapę, aby zobaczyć wszystkie punkty. Jednorazowo wyświetlamy maksymalnie 1000 obserwacji.</p>}
       </section>
       <section className="card findings-card" id="findings"><div className="section-title"><h2>Znaleziska {!invalidDates && !list.isError && list.data ? `(${list.data.total})` : ''}</h2><span>Według daty znalezienia</span></div>
+        {id && selectedMap.isSuccess && <ExportButtons mapId={id} filters={filters} disabled={invalidDates} />}
         {list.isFetching && <p role="status">Wczytywanie znalezisk…</p>}
         {!invalidDates && !list.isError && list.data?.items.length===0 && <div className="list-empty"><Icon name="mushroom" size={31} /><h3>{hasFilters ? 'Brak znalezisk dla tych filtrów' : 'Jeszcze pusto na tej ścieżce'}</h3><p>{hasFilters ? 'Zmień gatunek lub zakres dat, aby zobaczyć inne wpisy.' : readOnly ? 'Na tej mapie nie ma jeszcze znalezisk.' : 'Wskaż miejsce na mapie i dodaj pierwsze znalezisko.'}</p></div>}
         <div className="findings-list">{!invalidDates && !list.isError && list.data?.items.map(o=><button key={o.id} className={`finding-row ${selectedId===o.id?'selected':''}`} onClick={()=>select(o.id)}><span className="finding-icon"><Icon name="mushroom" /></span><span><strong>{o.speciesName}</strong><small>{o.observedOn} · {o.quantity} szt.</small></span><Icon name="arrow" size={17} /></button>)}</div>

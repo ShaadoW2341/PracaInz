@@ -74,7 +74,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           <button className="auth-submit" type="submit" disabled={pending}>{pending ? 'Chwileczkę…' : isRegister ? 'Utwórz konto' : 'Zaloguj się'}{!pending && <Icon name="arrow" size={17} />}</button>
         </form>
         <p className="auth-switch">{isRegister ? 'Masz już konto? ' : 'Nie masz jeszcze konta? '}<Link to={isRegister ? '/login' : '/register'}>{isRegister ? 'Zaloguj się' : 'Zarejestruj się'}</Link></p>
-        {!isRegister && <p className="auth-switch"><Link to="/verify-email">Nie dotarł link potwierdzający?</Link></p>}
+        {!isRegister && <><p className="auth-switch"><Link to="/forgot-password">Nie pamiętasz hasła?</Link></p><p className="auth-switch"><Link to="/verify-email">Nie dotarł link potwierdzający?</Link></p></>}
         <p className="auth-footnote">MycoMap · Projekt inżynierski</p>
       </div>
     </main>

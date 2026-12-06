@@ -6,11 +6,12 @@ import { PhotoGallery } from '../features/photos/PhotoGallery';
 import { ObservationForm } from '../features/maps/ObservationForm';
 import * as photos from '../features/photos/api';
 import * as maps from '../features/maps/api';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 beforeEach(() => {
+  let nextUrl=0;
   vi.stubGlobal('URL', class extends URL {
-    static createObjectURL = vi.fn(() => 'blob:test-photo');
+    static createObjectURL = vi.fn(() => `blob:test-photo-${++nextUrl}`);
     static revokeObjectURL = vi.fn();
   });
 });
@@ -31,7 +32,7 @@ it('odrzuca nieobsługiwany format, za duży plik i przekroczenie liczby zdjęć
   const png = new File(['photo'], 'grzyb.png', { type: 'image/png' });
   fireEvent.change(input, { target: { files: [png, png] } });
   expect(screen.getByRole('alert')).toHaveTextContent('jeszcze 1 zdjęć');
-  expect(change).toHaveBeenLastCalledWith([]);
+  expect(change).not.toHaveBeenCalled();
 });
 
 it('wysyła multipart z tokenem CSRF bez narzucania Content-Type', async () => {
@@ -44,6 +45,17 @@ it('wysyła multipart z tokenem CSRF bez narzucania Content-Type', async () => {
   expect(new Headers(options.headers).get('X-CSRF-TOKEN')).toBe('csrf-test');
   expect(new Headers(options.headers).has('Content-Type')).toBe(false);
   expect(options.body.getAll('files')).toHaveLength(1);
+});
+it('aparat dopisuje zdjęcie, a anulowanie i zły format zachowują poprzedni wybór',()=>{
+  const initial=new File(['photo'],'pierwsze.png',{type:'image/png'});
+  function Picker(){const [files,setFiles]=useState([initial]);return <PhotoPicker files={files} onChange={setFiles} />;}
+  show(<Picker />);
+  const camera=screen.getByLabelText('Zdjęcie z aparatu');expect(camera).toHaveAttribute('capture','environment');
+  fireEvent.change(camera,{target:{files:[]}});expect(screen.getByText('pierwsze.png')).toBeInTheDocument();
+  fireEvent.change(camera,{target:{files:[new File(['bad'],'bad.heic',{type:'image/heic'})]}});
+  expect(screen.getByRole('alert')).toHaveTextContent('JPG lub PNG');expect(screen.getByText('pierwsze.png')).toBeInTheDocument();
+  fireEvent.change(camera,{target:{files:[new File(['photo'],'aparat.jpg',{type:'image/jpeg'})]}});
+  expect(screen.getByText('pierwsze.png')).toBeInTheDocument();expect(screen.getByText('aparat.jpg')).toBeInTheDocument();
 });
 
 it('po błędzie zdjęcia ponawia zapis tego samego znaleziska zamiast tworzyć duplikat', async () => {

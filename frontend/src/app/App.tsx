@@ -4,6 +4,7 @@ import { AuthPage } from '../features/auth/AuthPage';
 import { ProtectedRoute } from '../features/auth/ProtectedRoute';
 import { Home } from './Home';
 import { EmailVerificationPage } from '../features/auth/EmailVerificationPage';
+import { PasswordResetPage } from '../features/auth/PasswordResetPage';
 import { AdminRoute } from '../features/admin/AdminRoute';
 import { AdminPage } from '../features/admin/AdminPage';
 import { SharedMaps } from '../features/sharing/SharedMaps';
@@ -16,6 +17,8 @@ export function App() {
     <Route path="/login" element={<AuthPage key="login" mode="login" />} />
     <Route path="/register" element={<AuthPage key="register" mode="register" />} />
     <Route path="/verify-email" element={<EmailVerificationPage />} />
+    <Route path="/forgot-password" element={<PasswordResetPage key="request" mode="request" />} />
+    <Route path="/reset-password" element={<PasswordResetPage key="reset" mode="reset" />} />
     <Route element={<ProtectedRoute />}>
       <Route path="/app" element={<Home />} />
       <Route path="/app/maps" element={<Home />} />

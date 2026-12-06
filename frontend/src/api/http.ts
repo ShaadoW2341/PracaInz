@@ -4,7 +4,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function responseFor(path: string, options: RequestInit = {}): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(path, { ...options, credentials: 'same-origin', signal: options.signal ?? AbortSignal.timeout(10000) });
@@ -16,9 +16,14 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
     const body = await response.json().catch(() => null);
     throw new ApiError(response.status, body?.code ?? 'HTTP_ERROR', body?.message ?? 'Nie udało się wykonać żądania.', body?.fieldErrors ?? {});
   }
-  if (response.status === 204) return undefined as T;
+  return response;
+}
+export async function request<T>(path:string, options:RequestInit={}):Promise<T> {
+  const response=await responseFor(path,options);
+  if(response.status===204)return undefined as T;
   return response.json() as Promise<T>;
 }
+export async function requestBlob(path:string):Promise<Blob> {return (await responseFor(path,{signal:AbortSignal.timeout(30000)})).blob();}
 
 export async function mutate<T>(path: string, body?: unknown, method: 'POST' | 'PATCH' | 'DELETE' = 'POST'): Promise<T> {
   // Token jest pobierany przed każdą mutacją, również po zmianie sesji i po CSRF_INVALID.

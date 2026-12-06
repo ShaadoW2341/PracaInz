@@ -45,6 +45,8 @@ class AuthIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
+    @Autowired pl.mycomap.auth.PasswordResetService passwordReset;
+    @Autowired @org.springframework.beans.factory.annotation.Qualifier("passwordResetExecutor") org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor resetExecutor;
     @MockitoBean JavaMailSender mail;
     @Value("${local.server.port}") int port;
     static final String PASSWORD = "Lesna-wyprawa-2026";
@@ -121,6 +123,43 @@ class AuthIntegrationTest {
         assertThat(hash).startsWith("$2").isNotEqualTo(PASSWORD);
         assertThat(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().matches(PASSWORD, hash)).isTrue();
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    @Test void passwordResetIsSingleUseAndRevokesOldSessionsWithoutChangingRoleOrVerification() throws Exception {
+        String name=username();register(name);var session=loginSession(name);
+        mvc.perform(post("/api/auth/forgot-password").with(csrf()).contentType("application/json").content("{\"email\":\""+name+"@example.com\"}")).andExpect(status().isOk());
+        resetExecutor.submit(()->{}).get(5,java.util.concurrent.TimeUnit.SECONDS);String token=emailToken();
+        assertThat(jdbc.queryForObject("SELECT password_reset_hash FROM app_users WHERE username=?",String.class,name)).hasSize(64).isNotEqualTo(token);
+        mvc.perform(post("/api/auth/reset-password").with(csrf()).contentType("application/json").content(json.writeValueAsString(Map.of("token",token,"password","Nowe-haslo-2026!")))).andExpect(status().isOk());
+        mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/login").with(csrf()).contentType("application/json").content(body(name,"unused@example.com",PASSWORD))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/login").with(csrf()).contentType("application/json").content(body(name,"unused@example.com","Nowe-haslo-2026!"))).andExpect(status().isOk()).andExpect(jsonPath("$.role").value("USER"));
+        mvc.perform(post("/api/auth/reset-password").with(csrf()).contentType("application/json").content(json.writeValueAsString(Map.of("token",token,"password","Jeszcze-inne-haslo!")))).andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT email_verified FROM app_users WHERE username=?",Boolean.class,name)).isTrue();
+    }
+    @Test void passwordResetExpiresReplacesOldTokensAndValidatesPasswordsAndCsrf() throws Exception {
+        String name=username();register(name);passwordReset.request(name+"@example.com");String old=emailToken();
+        passwordReset.request(name+"@example.com");verify(mail,times(2)).send(any(SimpleMailMessage.class));
+        jdbc.update("UPDATE app_users SET password_reset_expires_at=now()-interval '1 minute',password_reset_sent_at=now()-interval '2 minutes' WHERE username=?",name);
+        mvc.perform(post("/api/auth/reset-password").with(csrf()).contentType("application/json").content(json.writeValueAsString(Map.of("token",old,"password",PASSWORD)))).andExpect(status().isBadRequest());
+        passwordReset.request(name+"@example.com");String token=emailToken();assertThat(token).isNotEqualTo(old);
+        for(String password:new String[]{"short","ą".repeat(40)})
+            mvc.perform(post("/api/auth/reset-password").with(csrf()).contentType("application/json").content(json.writeValueAsString(Map.of("token",token,"password",password)))).andExpect(status().isBadRequest());
+        for(String path:new String[]{"forgot-password","reset-password"})mvc.perform(post("/api/auth/"+path).contentType("application/json").content("{}")).andExpect(status().isForbidden());
+        jdbc.update("UPDATE app_users SET account_enabled=false WHERE username=?",name);
+        mvc.perform(post("/api/auth/reset-password").with(csrf()).contentType("application/json").content(json.writeValueAsString(Map.of("token",token,"password",PASSWORD)))).andExpect(status().isBadRequest());
+    }
+    @Test void resetRequestDoesNotDiscloseAccountsAndMailFailureInvalidatesToken() throws Exception {
+        String name=username();register(name);passwordReset.request(name+"@example.com");
+        String known=mvc.perform(post("/api/auth/forgot-password").with(csrf()).contentType("application/json").content("{\"email\":\""+name+"@example.com\"}")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String unknown=mvc.perform(post("/api/auth/forgot-password").with(csrf()).contentType("application/json").content("{\"email\":\"unknown@example.com\"}")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(known).isEqualTo(unknown);
+        resetExecutor.submit(()->{}).get(5,java.util.concurrent.TimeUnit.SECONDS);
+        jdbc.update("UPDATE app_users SET password_reset_sent_at=now()-interval '2 minutes' WHERE username=?",name);
+        doThrow(new MailSendException("test unavailable")).when(mail).send(any(SimpleMailMessage.class));
+        passwordReset.request(name+"@example.com");
+        assertThat(jdbc.queryForObject("SELECT password_reset_hash FROM app_users WHERE username=?",String.class,name)).isNull();
+        assertThat(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().matches(PASSWORD,jdbc.queryForObject("SELECT password_hash FROM app_users WHERE username=?",String.class,name))).isTrue();
     }
 
     @Test void registrationRejectsCaseInsensitiveDuplicates() throws Exception {

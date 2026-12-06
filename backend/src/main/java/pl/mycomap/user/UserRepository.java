@@ -13,4 +13,6 @@ public interface UserRepository extends JpaRepository<AppUser, UUID> {
     Optional<AppUser> findByVerificationHash(String hash);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<AppUser> findByEmailIgnoreCase(String email);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<AppUser> findByPasswordResetHash(String hash);
 }
