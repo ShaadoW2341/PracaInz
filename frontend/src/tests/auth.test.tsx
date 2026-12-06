@@ -20,7 +20,7 @@ function server(role:'USER'|'ADMIN'='USER') {
   const mock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/auth/me') return Response.json(authenticated ? user : { code: 'UNAUTHENTICATED' }, { status: authenticated ? 200 : 401 });
     if (url === '/api/auth/csrf') return Response.json({ token: 'test-csrf', headerName: 'X-CSRF-TOKEN' });
-    if (url === '/api/health') return Response.json({ status: 'UP', application: 'MycoMap', stage: 5 });
+    if (url === '/api/health') return Response.json({ status: 'UP', application: 'MycoMap', stage: 6 });
     if (url === '/api/species') return Response.json([{id:1,polishName:'Nieznany',latinName:null}]);
     if (url.startsWith('/api/admin/users?')) return Response.json({items:[{...user,enabled:true,emailVerified:true,createdAt:'2026-10-01T10:00:00Z'}],total:1,page:0,size:20});
     if (url.startsWith('/api/admin/species?')) return Response.json({items:[{id:1,polishName:'Nieznany',latinName:null,isActive:true}],total:1,page:0,size:20});

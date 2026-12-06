@@ -34,11 +34,25 @@ if (-not (Test-Path -LiteralPath $jarPath)) { throw 'Brak zbudowanego pliku JAR 
 $databaseName = $settings['POSTGRES_DB']
 if ([string]::IsNullOrWhiteSpace($databaseName)) { $databaseName = 'mycomap' }
 if ($databaseName -notmatch '^[A-Za-z0-9_]+$') { throw 'Nieprawidlowa nazwa bazy POSTGRES_DB.' }
+$databasePort = 5432
+if ($settings['POSTGRES_PORT'] -and (-not [int]::TryParse($settings['POSTGRES_PORT'], [ref]$databasePort) -or $databasePort -lt 1 -or $databasePort -gt 65535)) {
+    throw 'Ustaw poprawny POSTGRES_PORT (1-65535) w .env.'
+}
+$localMail = $settings['MAIL_HOST'] -in @('localhost', '127.0.0.1', 'mailpit')
 
 Push-Location $projectDirectory
 try {
-    docker compose --env-file $envPath up -d --wait db
-    if ($LASTEXITCODE -ne 0) { throw 'Nie udalo sie uruchomic bazy. Sprawdz Docker Desktop.' }
+    $runningDatabase = docker ps -q --filter 'name=^/mycomap-db-1$'
+    if (-not $runningDatabase) {
+        $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $databasePort)
+        try { $listener.Start() }
+        catch { throw "Port bazy $databasePort jest zajety lub zablokowany. Ustaw wolny POSTGRES_PORT w .env, np. 5433. Nie usuwaj kontenera ani wolumenu z danymi." }
+        finally { $listener.Stop() }
+    }
+    $services = @('db')
+    if ($localMail) { $services += 'mailpit' }
+    docker compose --env-file $envPath up -d --wait @services
+    if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie uruchomic uslug. Sprawdz Docker Desktop i porty, w tym POSTGRES_PORT=$databasePort." }
     foreach ($name in @('mycomap-stage1-preview', 'mycomap-backend')) {
         $containerId = docker ps -aq --filter "name=^/$name$"
         if ($containerId) {
@@ -46,9 +60,18 @@ try {
             if ($LASTEXITCODE -ne 0) { throw "Nie udalo sie zatrzymac kontenera $name." }
         }
     }
-    docker run -d --rm --name mycomap-backend --network mycomap_default -p 127.0.0.1:8080:8080 --env-file $envPath -e "DB_URL=jdbc:postgresql://db:5432/$databaseName" --mount "type=bind,source=$targetDirectory,target=/app,readonly" maven:3.9-eclipse-temurin-21 java -jar /app/mycomap-0.0.1-SNAPSHOT.jar
+    $mailOverrides = @()
+    if ($localMail) { $mailOverrides = @('-e', 'MAIL_HOST=mailpit') }
+    docker run -d --rm --name mycomap-backend --network mycomap_default -p 127.0.0.1:8080:8080 --env-file $envPath -e "DB_URL=jdbc:postgresql://db:5432/$databaseName" @mailOverrides --mount "type=bind,source=$targetDirectory,target=/app,readonly" maven:3.9-eclipse-temurin-21 java -jar /app/mycomap-0.0.1-SNAPSHOT.jar
     if ($LASTEXITCODE -ne 0) { throw 'Nie udalo sie uruchomic backendu.' }
-    Write-Output 'Backend uruchomiony z konfiguracja z .env. Sprawdz status na http://127.0.0.1:8080/api/health.'
+    $ready = $false
+    $deadline = [DateTime]::UtcNow.AddSeconds(90)
+    do {
+        try { $ready = (Invoke-RestMethod 'http://127.0.0.1:8080/api/health' -TimeoutSec 2).status -eq 'UP' } catch {}
+        if (-not $ready) { Start-Sleep -Seconds 2 }
+    } until ($ready -or [DateTime]::UtcNow -ge $deadline)
+    if (-not $ready) { throw 'Backend nie zglosil gotowosci. Sprawdz docker logs mycomap-backend.' }
+    Write-Output 'Backend i baza gotowe: http://127.0.0.1:8080/api/health'
 } finally {
     Pop-Location
 }

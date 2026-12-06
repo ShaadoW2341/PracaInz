@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../../components/Icon';
@@ -11,6 +11,7 @@ import { MapForm } from './MapForm';
 import { ObservationForm, type Coordinates } from './ObservationForm';
 import { PhotoGallery } from '../photos/PhotoGallery';
 import { EditorDialog } from '../../components/EditorDialog';
+import { CollapsibleFilters } from '../../components/CollapsibleFilters';
 import { SharingDialog } from '../sharing/SharingDialog';
 import * as api from './api';
 
@@ -31,8 +32,11 @@ export function MapsWorkspace() {
   const [page,setPage]=useState(0);
   const [bbox,setBbox]=useState('');
   const [heatmap,setHeatmap]=useState(false);
-  const list=useQuery({queryKey:['maps',id,'observations',precision,filters,page],queryFn:()=>api.observations(id!,filters,page),enabled:!!id && selectedMap.isSuccess,refetchInterval:readOnly ? 15000 : false,retry:false});
-  const features=useQuery({queryKey:['maps',id,'geojson',precision,filters,bbox],queryFn:()=>api.geoJson(id!,filters,bbox),enabled:!!id && !!bbox && selectedMap.isSuccess,refetchInterval:readOnly ? 15000 : false,retry:false});
+  const invalidDates=!!filters.from && !!filters.to && filters.from>filters.to;
+  const hasFilters=!!(filters.speciesId || filters.from || filters.to);
+  const list=useQuery({queryKey:['maps',id,'observations',precision,filters,page],queryFn:()=>api.observations(id!,filters,page),enabled:!!id && selectedMap.isSuccess && !invalidDates,refetchInterval:readOnly ? 15000 : false,retry:false});
+  const features=useQuery({queryKey:['maps',id,'geojson',precision,filters,bbox],queryFn:()=>api.geoJson(id!,filters,bbox),enabled:!!id && !!bbox && selectedMap.isSuccess && !invalidDates,refetchInterval:readOnly ? 15000 : false,retry:false});
+  const detailPanel=useRef<HTMLElement>(null);
   const [selectedId,setSelectedId]=useState<string>();
   const selected=useQuery({queryKey:['maps',id,'observation',selectedId,precision],queryFn:()=>api.getObservation(selectedId!),enabled:!!selectedId && selectedMap.isSuccess,refetchInterval:readOnly ? 15000 : false,retry:false});
   const [editor,setEditor]=useState<'observation'|'map'|null>(null);
@@ -61,10 +65,14 @@ export function MapsWorkspace() {
   function closeEditor(){setEditor(null);setEditorPending(false);}
   function switchMap(value:string){navigate('/app/maps/'+value);setSelectedId(undefined);closeEditor();setConfirmation(null);setPage(0);setFilters(emptyFilters);}
   function pick(point?:Coordinates){if(!canEdit)return;setCoordinates(point);setEditingObservation(undefined);setEditor('observation');setDraftKey(v=>v+1);}
-  function select(value:string){setSelectedId(value);setEditor(null);setConfirmation(null);}
+  function select(value:string){setSelectedId(value);setHeatmap(false);setEditor(null);setConfirmation(null);}
   function filter(value:Partial<api.Filters>){setFilters({...filters,...value});setPage(0);}
   const failed=[maps.error,selectedMap.error,species.error,list.error,features.error,selected.error].find(Boolean);
   const detail=!selected.isError && selected.data?.mapId===id ? selected.data : undefined;
+  useEffect(()=>{
+    if(!detail || !window.matchMedia?.('(max-width: 960px)').matches)return;
+    detailPanel.current?.scrollIntoView?.({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  },[detail?.id]);
   const accessLost=selectedMap.error instanceof ApiError && selectedMap.error.status===404;
   useEffect(()=>{
     if(!accessLost)return;
@@ -81,7 +89,7 @@ export function MapsWorkspace() {
   <main className="dashboard-main">
     <section className="page-heading"><div><p className="eyebrow">TWÓJ LEŚNY DZIENNIK</p><h1>{readOnly ? 'Mapa udostępniona' : 'Twoje leśne ścieżki'}<span>.</span></h1><p>{readOnly ? 'Przeglądaj znaleziska udostępnione przez właściciela.' : 'Zaznacz miejsce. Zapisz znalezisko. Wróć do wspomnień.'}</p></div>{!readOnly && <button className="auth-submit compact-button" onClick={()=>{setEditingMap(undefined);setEditor('map');setConfirmation(null);}}>Nowa mapa</button>}</section>
     {readOnly && <section className="shared-access-note"><div><strong>Mapa od: {selectedMap.data?.ownerUsername} · tylko odczyt</strong><p>{precision==='COARSE' ? 'Lokalizacje są przybliżone do siatki około 1 km. Notatki i zdjęcia pozostają prywatne.' : 'Właściciel udostępnił Ci dokładne współrzędne i notatki. Zdjęcia pozostają prywatne.'}</p></div><Link className="secondary-button" to="/app/shared">Wszystkie udostępnione</Link></section>}
-    {(failed || logoutError) && <p className="auth-error" role="alert">{logoutError || failed?.message}{failed instanceof ApiError && failed.status===401 && <Link to="/login"> Zaloguj się ponownie.</Link>}</p>}
+    {(failed || logoutError) && <p className="auth-error" role="alert">{logoutError || failed?.message}{failed instanceof ApiError && failed.status===401 ? <Link to="/login"> Zaloguj się ponownie.</Link> : failed && <button className="text-button" onClick={()=>void client.invalidateQueries({predicate:query=>query.queryKey[0]==='maps' || query.queryKey[0]==='species'})}>Spróbuj ponownie</button>}</p>}
     {maps.isPending && <p role="status">Wczytywanie map…</p>}
     <div className="map-picker"><label>Wybierz mapę<select aria-label="Wybierz mapę" value={id ?? ''} onChange={e=>switchMap(e.target.value)}>{routeId && !maps.data?.items.some(m=>m.id===routeId) && selectedMap.data && <option value={routeId}>{selectedMap.data.name}</option>}{maps.data?.items.map(m=><option key={m.id} value={m.id}>{m.name}{m.isDefault?' · domyślna':''}</option>)}</select></label>
       {selectedMap.isSuccess && <Link className="secondary-button" to={`/app/maps/${id}/analytics`}><Icon name="chart" size={16} /> Statystyki i analiza</Link>}
@@ -91,21 +99,26 @@ export function MapsWorkspace() {
     <div className="dashboard-columns maps-columns"><div className="main-column">
       <section className="map-section"><div className="map-toolbar"><div className="map-title"><Icon name="map" /><h2>{selectedMap.data?.name ?? 'Twoja mapa'}</h2></div>{canEdit && <button className="auth-submit compact-button" disabled={species.isPending} onClick={()=>pick()}>Dodaj znalezisko</button>}</div>
         {selectedMap.data?.description && <p className="map-description">{selectedMap.data.description}</p>}
-        <div className="filter-bar live-filters"><label>Gatunek<select value={filters.speciesId} onChange={e=>filter({speciesId:e.target.value})}><option value="">Wszystkie gatunki</option>{species.data?.map(s=><option key={s.id} value={s.id}>{s.polishName}</option>)}</select></label><label>Od<input type="date" value={filters.from} onChange={e=>filter({from:e.target.value})} /></label><label>Do<input type="date" value={filters.to} onChange={e=>filter({to:e.target.value})} /></label><button className="text-button" onClick={()=>{setFilters(emptyFilters);setPage(0);}}>Wyczyść</button></div>
+        <CollapsibleFilters activeCount={Object.values(filters).filter(Boolean).length}>
+          <div className="filter-bar live-filters"><label>Gatunek<select value={filters.speciesId} onChange={e=>filter({speciesId:e.target.value})}><option value="">Wszystkie gatunki</option>{species.data?.map(s=><option key={s.id} value={s.id}>{s.polishName}</option>)}</select></label><label>Od<input type="date" value={filters.from} onChange={e=>filter({from:e.target.value})} /></label><label>Do<input type="date" value={filters.to} onChange={e=>filter({to:e.target.value})} /></label><button className="text-button" onClick={()=>{setFilters(emptyFilters);setPage(0);}}>Wyczyść</button></div>
+        </CollapsibleFilters>
+        {invalidDates && <p className="form-alert" role="alert">Data „Od” nie może być późniejsza niż data „Do”.</p>}
         <div className="map-mode workspace-map-mode" role="group" aria-label="Sposób prezentacji mapy"><button aria-pressed={!heatmap} onClick={()=>setHeatmap(false)}>Znaczniki</button><button aria-pressed={heatmap} onClick={()=>setHeatmap(true)}>Heatmapa</button>{heatmap && <span>Gęstość obserwacji, niezależnie od liczby sztuk</span>}</div>
-        <InteractiveMap readOnly={!canEdit} heatmap={heatmap} mapId={id} data={features.data} selectedId={selectedId} focus={detail} onPick={point=>{if(canEdit)pick(point);}} onSelect={select} onBounds={setBbox} />
-        <div className="map-footer"><span>{features.isFetching ? 'Wczytywanie punktów…' : `${features.data?.features.length ?? 0} punktów w widocznym obszarze`}</span><span><Icon name="lock" size={12} /> {readOnly ? 'Tylko odczyt' : 'Twoja mapa'}</span></div>
+        <InteractiveMap readOnly={!canEdit} heatmap={heatmap} mapId={id} data={!invalidDates && !features.isError ? features.data : undefined} selectedId={selectedId} focus={detail} onPick={point=>{if(canEdit)pick(point);}} onSelect={select} onBounds={setBbox} />
+        <div className="map-footer"><span>{invalidDates ? 'Popraw zakres dat' : features.isError ? 'Nie udało się wczytać punktów' : features.isFetching ? 'Wczytywanie punktów…' : `Obserwacje w widocznym obszarze: ${features.data?.features.length ?? 0}`}</span><span><Icon name="lock" size={12} /> {readOnly ? 'Tylko odczyt' : 'Twoja mapa'}</span></div>
         {(!bbox || features.data?.truncated) && <p className="stage-note">Przybliż mapę, aby zobaczyć wszystkie punkty. Jednorazowo wyświetlamy maksymalnie 1000 obserwacji.</p>}
       </section>
-      <section className="card findings-card" id="findings"><div className="section-title"><h2>Znaleziska {list.data ? `(${list.data.total})` : ''}</h2><span>Według daty znalezienia</span></div>
+      <section className="card findings-card" id="findings"><div className="section-title"><h2>Znaleziska {!invalidDates && !list.isError && list.data ? `(${list.data.total})` : ''}</h2><span>Według daty znalezienia</span></div>
         {list.isFetching && <p role="status">Wczytywanie znalezisk…</p>}
-        {list.data?.items.length===0 && <div className="list-empty"><Icon name="mushroom" size={31} /><h3>Jeszcze pusto na tej ścieżce</h3><p>{readOnly ? 'Brak znalezisk dla wybranych filtrów.' : 'Dodaj pierwsze znalezisko lub zmień filtry.'}</p></div>}
-        <div className="findings-list">{list.data?.items.map(o=><button key={o.id} className={`finding-row ${selectedId===o.id?'selected':''}`} onClick={()=>select(o.id)}><span className="finding-icon"><Icon name="mushroom" /></span><span><strong>{o.speciesName}</strong><small>{o.observedOn} · {o.quantity} szt.</small></span><Icon name="arrow" size={17} /></button>)}</div>
-        {list.data && list.data.total>20 && <div className="pagination"><button disabled={page===0} onClick={()=>setPage(v=>v-1)}>Poprzednia</button><span>Strona {page+1} z {Math.ceil(list.data.total/20)}</span><button disabled={(page+1)*20>=list.data.total} onClick={()=>setPage(v=>v+1)}>Następna</button></div>}
+        {!invalidDates && !list.isError && list.data?.items.length===0 && <div className="list-empty"><Icon name="mushroom" size={31} /><h3>{hasFilters ? 'Brak znalezisk dla tych filtrów' : 'Jeszcze pusto na tej ścieżce'}</h3><p>{hasFilters ? 'Zmień gatunek lub zakres dat, aby zobaczyć inne wpisy.' : readOnly ? 'Na tej mapie nie ma jeszcze znalezisk.' : 'Wskaż miejsce na mapie i dodaj pierwsze znalezisko.'}</p></div>}
+        <div className="findings-list">{!invalidDates && !list.isError && list.data?.items.map(o=><button key={o.id} className={`finding-row ${selectedId===o.id?'selected':''}`} onClick={()=>select(o.id)}><span className="finding-icon"><Icon name="mushroom" /></span><span><strong>{o.speciesName}</strong><small>{o.observedOn} · {o.quantity} szt.</small></span><Icon name="arrow" size={17} /></button>)}</div>
+        {!invalidDates && !list.isError && list.data && list.data.total>20 && <div className="pagination"><button disabled={page===0} onClick={()=>setPage(v=>v-1)}>Poprzednia</button><span>Strona {page+1} z {Math.ceil(list.data.total/20)}</span><button disabled={(page+1)*20>=list.data.total} onClick={()=>setPage(v=>v+1)}>Następna</button></div>}
       </section>
-    </div><aside className="detail-column">
+    </div><aside className="detail-column" ref={detailPanel} aria-label="Panel szczegółów znaleziska">
+      {selectedId && selected.isPending && <section className="card observation-card" role="status">Wczytywanie szczegółów znaleziska…</section>}
       {detail && <section className="card observation-card"><div className="card-heading"><h2>Szczegóły znaleziska</h2><button className="text-button" onClick={()=>setSelectedId(undefined)}>Zamknij</button></div><span className="detail-mushroom"><Icon name="mushroom" size={36} /></span><h3 className="observation-name">{detail.speciesName}</h3>{detail.latinName && <p className="latin-name">{detail.latinName}</p>}<dl className="observation-data"><dt>Data znalezienia</dt><dd>{detail.observedOn}</dd><dt>Liczba sztuk</dt><dd>{detail.quantity}</dd><dt>{readOnly && precision==='COARSE' ? 'Lokalizacja przybliżona' : 'Współrzędne GPS'}</dt><dd>{detail.latitude.toFixed(6)}, {detail.longitude.toFixed(6)}</dd><dt>Notatka</dt><dd className="observation-note">{readOnly && precision==='COARSE' ? 'Notatki są prywatne w trybie przybliżonym.' : detail.description || 'Brak notatki'}</dd></dl>{canEdit && <div className="action-row"><button className="secondary-button" onClick={()=>{setEditingObservation(detail);setEditor('observation');setDraftKey(v=>v+1);}}>Edytuj</button><button className="text-button danger" onClick={()=>{setConfirmation('observation');deletion.reset();}}>Usuń</button></div>}</section>}
-      {!detail && <section className="card observation-card"><div className="card-heading"><h2>Szczegóły znaleziska</h2><Icon name="pin" size={18} /></div><MushroomIllustration /><div className="observation-empty"><h3>Każde odkrycie ma historię</h3><p>Wybierz znacznik lub wpis na liście, aby zobaczyć szczegóły. {canEdit ? 'Wskaż miejsce na mapie i wybierz „Dodaj znalezisko”, aby zapisać nowy wpis.' : 'Ta mapa jest dostępna tylko do odczytu.'}</p></div></section>}
+      {!selectedId && <section className="card observation-card"><div className="card-heading"><h2>Szczegóły znaleziska</h2><Icon name="pin" size={18} /></div><MushroomIllustration /><div className="observation-empty"><h3>Każde odkrycie ma historię</h3><p>Wybierz znacznik lub wpis na liście, aby zobaczyć szczegóły. {canEdit ? 'Wskaż miejsce na mapie i wybierz „Dodaj znalezisko”, aby zapisać nowy wpis.' : readOnly ? 'Ta mapa jest dostępna tylko do odczytu.' : 'Wczytywanie uprawnień mapy…'}</p></div></section>}
+      {selectedId && selected.isError && <section className="card observation-card"><h2>Nie udało się wczytać znaleziska</h2><p className="photo-help">Wpis mógł zostać usunięty lub wystąpił problem z połączeniem.</p><button className="secondary-button" onClick={()=>void selected.refetch()}>Wczytaj szczegóły ponownie</button><button className="text-button" onClick={()=>setSelectedId(undefined)}>Zamknij szczegóły</button></section>}
       {detail && canEdit && <section className="card observation-card"><PhotoGallery key={detail.id} observationId={detail.id} /></section>}
       {detail && readOnly && <section className="card observation-card"><h3>Prywatne zdjęcia</h3><p className="photo-help">Udostępnienie mapy nie obejmuje zdjęć właściciela.</p></section>}
       <section className="privacy-card" id="privacy"><Icon name="lock" /><div><h3>Twoje miejsca. Twoje zasady.</h3><p>Właściciel wybiera, komu udostępnia mapę i z jaką dokładnością. Zdjęcia pozostają prywatne. Słownik gatunków nie służy ocenie jadalności.</p></div></section>

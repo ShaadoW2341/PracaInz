@@ -173,6 +173,62 @@ class AuthIntegrationTest {
         }
     }
 
+    @Test void completeUserJourneyFromEmailVerificationToSharingAnalyticsAndRevocation() throws Exception {
+        String ownerName=username(),readerName=username();
+        register(ownerName,false);
+        mvc.perform(post("/api/auth/login").with(csrf()).contentType("application/json").content(body(ownerName,"unused@example.com",PASSWORD)))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+        verifyToken(emailToken());
+        register(readerName);
+        MockHttpSession owner=loginSession(ownerName),reader=loginSession(readerName);
+        var defaults=json.readTree(mvc.perform(get("/api/maps").session(owner)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(defaults.get("items").get(0).get("isDefault").asBoolean()).isTrue();
+        var map=json.readTree(mvc.perform(post("/api/maps").session(owner).with(csrf()).contentType("application/json").content("{\"name\":\"Wyprawa testowa\",\"description\":\"Prywatna mapa\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        String root="/api/maps/"+map.get("id").asText();
+        String entry=json.writeValueAsString(Map.of("speciesId",2,"quantity",3,"observedOn",java.time.LocalDate.now().minusDays(1).toString(),"description","Notatka właściciela","latitude",52.704321,"longitude",23.865123));
+        var observation=json.readTree(mvc.perform(post(root+"/observations").session(owner).with(csrf()).contentType("application/json").content(entry))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        String observationPath="/api/observations/"+observation.get("id").asText();
+        mvc.perform(patch(observationPath).session(owner).with(csrf()).contentType("application/json").content(entry.replace("\"quantity\":3","\"quantity\":5")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.quantity").value(5));
+        var photos=json.readTree(mvc.perform(multipart(observationPath+"/photos").file(PhotoProcessorTest.file("image/png",PhotoProcessorTest.image("png",400,200))).session(owner).with(csrf()))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        String photoPath="/api/photos/"+photos.get(0).get("id").asText();
+        mvc.perform(get(photoPath).session(owner)).andExpect(status().isOk()).andExpect(content().contentType("image/jpeg"));
+        mvc.perform(get(root).session(reader)).andExpect(status().isNotFound());
+        var share=json.readTree(mvc.perform(post(root+"/shares").session(owner).with(csrf()).contentType("application/json").content(json.writeValueAsString(Map.of("username",readerName))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.precision").value("COARSE")).andReturn().getResponse().getContentAsString());
+        String sharePath=root+"/shares/"+share.get("id").asText();
+        mvc.perform(get("/api/maps/shared-with-me").session(reader)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
+        mvc.perform(get(root).session(reader)).andExpect(status().isOk()).andExpect(jsonPath("$.canEdit").value(false));
+        String masked=mvc.perform(get(observationPath).session(reader)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(masked).doesNotContain("52.704321","23.865123","Notatka właściciela");
+        mvc.perform(get(root+"/analytics/summary").session(reader)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.observationCount").value(1)).andExpect(jsonPath("$.totalQuantity").value(5));
+        mvc.perform(get(root+"/analytics/by-month").session(reader)).andExpect(status().isOk()).andExpect(jsonPath("$[0].observationCount").value(1));
+        mvc.perform(get(root+"/analytics/by-species").session(reader)).andExpect(status().isOk()).andExpect(jsonPath("$[0].speciesId").value(2));
+        mvc.perform(get(photoPath).session(reader)).andExpect(status().isNotFound());
+        mvc.perform(patch(observationPath).session(reader).with(csrf()).contentType("application/json").content(entry)).andExpect(status().isNotFound());
+        mvc.perform(patch(sharePath).session(owner).with(csrf()).contentType("application/json").content("{\"precision\":\"EXACT\"}")).andExpect(status().isBadRequest());
+        mvc.perform(patch(sharePath).session(owner).with(csrf()).contentType("application/json").content("{\"precision\":\"EXACT\",\"exactConfirmed\":true}")).andExpect(status().isOk());
+        mvc.perform(get(observationPath).session(reader)).andExpect(status().isOk()).andExpect(jsonPath("$.latitude").value(52.704321));
+        mvc.perform(delete(sharePath).session(owner).with(csrf())).andExpect(status().isNoContent());
+        for(String path:new String[]{root,observationPath,photoPath,root+"/analytics/summary",root+"/analytics/by-month",root+"/analytics/by-species"})
+            mvc.perform(get(path).session(reader)).andExpect(status().isNotFound());
+        mvc.perform(delete(observationPath).session(owner).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(photoPath).session(owner)).andExpect(status().isNotFound());
+        mvc.perform(delete(root).session(owner).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(post("/api/auth/logout").session(owner).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(post("/api/auth/logout").session(reader).with(csrf())).andExpect(status().isNoContent());
+        assertThat(owner.isInvalid()).isTrue();assertThat(reader.isInvalid()).isTrue();
+    }
+    MockHttpSession loginSession(String name) throws Exception {
+        var result=mvc.perform(post("/api/auth/login").with(csrf()).contentType("application/json").content(body(name,"unused@example.com",PASSWORD)))
+                .andExpect(status().isOk()).andReturn();
+        return (MockHttpSession)result.getRequest().getSession(false);
+    }
+
     @Test void realBrowserSessionRotatesIdAndCsrfAndExpiresOnLogout() throws Exception {
         var client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
         String name = username();
