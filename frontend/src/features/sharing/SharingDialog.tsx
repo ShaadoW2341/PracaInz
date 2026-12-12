@@ -48,7 +48,7 @@ export function SharingDialog({ map, onClose }: { map: MushroomMap; onClose: () 
         </div>}
         {recipient && <p className="share-recipient">Wybrany odbiorca: <strong>{recipient.username}</strong></p>}
         <label>Dokładność lokalizacji<select value={precision} disabled={busy} onChange={event => { setPrecision(event.target.value as api.Precision); setConfirmed(false); }}>
-          <option value="COARSE">Przybliżone — siatka około 1 km</option><option value="EXACT">Dokładne współrzędne</option>
+          <option value="COARSE">Obszar — koło o średnicy 1 km</option><option value="EXACT">Dokładne współrzędne</option>
         </select></label>
         {precision === 'EXACT' && <div className="sharing-warning"><p>Odbiorca pozna dokładne miejsca i notatki. Cofnięcie dostępu nie usunie danych, które już zapisał.</p>
           <label className="admin-checkbox"><input type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} />Świadomie udostępniam dokładne współrzędne i notatki.</label></div>}
@@ -61,7 +61,7 @@ export function SharingDialog({ map, onClose }: { map: MushroomMap; onClose: () 
       {list.isError && <button className="text-button" onClick={() => void list.refetch()}>Ponów pobieranie odbiorców</button>}
       {list.data?.total === 0 && <p className="photo-help">Ta mapa nie została jeszcze nikomu udostępniona.</p>}
       <ul className="share-list">{list.data?.items.map(share => <li key={share.id}>
-        <div><strong>{share.username}</strong><small>{share.precision === 'COARSE' ? 'Przybliżone · około 1 km' : 'Dokładne współrzędne'} · tylko odczyt</small></div>
+        <div><strong>{share.username}</strong><small>{share.precision === 'COARSE' ? 'Obszar · średnica 1 km' : 'Dokładne współrzędne'} · tylko odczyt</small></div>
         <div className="share-row-actions">
           <button className="text-button" disabled={busy} onClick={() => {
             change.reset(); setNotice('');

@@ -8,7 +8,7 @@ import * as maps from '../features/maps/api';
 import * as api from '../features/analytics/api';
 
 vi.mock('../features/analytics/AnalyticsCharts',()=>({AnalyticsCharts:()=> <p>Wykresy obserwacji</p>}));
-vi.mock('../features/maps/InteractiveMap',()=>({InteractiveMap:({heatmap,onLocate,onBounds}:{heatmap:boolean;onLocate?: (p:{latitude:number;longitude:number})=>void;onBounds:(bbox:string)=>void})=><div data-testid="map" data-heatmap={String(heatmap)}><button onClick={()=>onBounds('23,52,24,53')}>Ustaw obszar mapy</button>{onLocate && <button onClick={()=>onLocate({latitude:52.7,longitude:23.8})}>Kliknij punkt kontrolny</button>}</div>}));
+vi.mock('../features/maps/InteractiveMap',()=>({InteractiveMap:({heatmap,approximate,onLocate,onBounds}:{approximate:boolean;heatmap:boolean;onLocate?: (p:{latitude:number;longitude:number})=>void;onBounds:(bbox:string)=>void})=><div data-testid="map" data-approximate={String(approximate)} data-heatmap={String(heatmap)}><button onClick={()=>onBounds('23,52,24,53')}>Ustaw obszar mapy</button>{onLocate && <button onClick={()=>onLocate({latitude:52.7,longitude:23.8})}>Kliknij punkt kontrolny</button>}</div>}));
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
 const map:maps.MushroomMap={id:'map',name:'Las testowy',description:'',isDefault:false,observationCount:3,canEdit:false,ownerUsername:'Właściciel',precision:'COARSE'};
 const stats:api.Stats={summary:{observationCount:3,totalQuantity:12,speciesCount:2,unknownCount:1,firstObservedOn:'2026-01-01',lastObservedOn:'2026-03-01'},months:[],species:[]};
@@ -25,7 +25,7 @@ it('filtry i obszar trafiają do statystyk; wyszukiwanie promienia czeka na wska
   const nearby=vi.spyOn(api,'nearby').mockResolvedValue({items:[],total:0,page:0,size:20});
   show();
   expect(await screen.findByRole('region',{name:'Podsumowanie znalezisk'})).toHaveTextContent('12');
-  expect(screen.getByText(/Analizy przestrzenne i odległości bazują/)).toBeInTheDocument();
+  expect(screen.getByText(/Mapa pokazuje obszary/)).toBeInTheDocument();
   expect(nearby).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Ustaw obszar mapy'}));
   fireEvent.change(screen.getByLabelText('Gatunek'),{target:{value:'2'}});
@@ -36,7 +36,9 @@ it('filtry i obszar trafiają do statystyk; wyszukiwanie promienia czeka na wska
   await waitFor(()=>expect(nearby).toHaveBeenCalledWith('map',{speciesId:'2',from:'',to:''},{latitude:52.7,longitude:23.8},1000,0));
   fireEvent.change(screen.getByLabelText('Promień'),{target:{value:'5000'}});
   await waitFor(()=>expect(nearby).toHaveBeenLastCalledWith('map',{speciesId:'2',from:'',to:''},{latitude:52.7,longitude:23.8},5000,0));
-  fireEvent.click(screen.getByRole('button',{name:'Znaczniki'}));
+  expect(screen.queryByRole('button',{name:'Znaczniki'})).not.toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Heatmapa'})).not.toBeInTheDocument();
+  expect(screen.getByTestId('map')).toHaveAttribute('data-approximate','true');
   expect(screen.getByTestId('map')).toHaveAttribute('data-heatmap','false');
 });
 it('cofnięcie dostępu usuwa statystyki z widoku i pamięci zapytań',async()=>{

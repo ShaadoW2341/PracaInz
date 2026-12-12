@@ -123,6 +123,10 @@ h2 { font-size: 14px; font-weight: 600; color: #334431; }
 .activity-empty strong { font-size: 12px; font-weight: 500; color: #6a7c55; }
 .activity-empty p { font-size: 11px; color: #81916d; margin-top: 5px; line-height: 1.8; }
 .privacy-card { display: flex; gap: 11px; border: 1px solid #e1e7d7; background: #edf2e6; padding: 16px; border-radius: 8px; }
+.dashboard-main>.privacy-card { margin-top:24px; padding:18px 20px; background:#1b3d30; border-color:#315744; border-left:4px solid #c9a56d; color:#eaf1e4; }
+.dashboard-main>.privacy-card>svg { flex-shrink:0; color:#d5b77f; }
+.dashboard-main>.privacy-card h3 { color:#f3ecd9; font-size:13px; }
+.dashboard-main>.privacy-card p { color:#d5e0d1; font-size:12px; line-height:1.7; }
 .privacy-icon { color: #81976a; padding-top: 2px; }
 .privacy-card h3 { font-size: 12px; font-weight: 600; color: #687f51; }
 .privacy-card p { font-size: 11px; line-height: 1.9; color: #7b8b66; margin-top: 6px; }

@@ -20,9 +20,9 @@ public final class MapDtos {
             @NotNull @DecimalMin("-90") @DecimalMax("90") Double latitude,
             @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude) {}
     public record Observation(UUID id, UUID mapId, long speciesId, String speciesName, String latinName,
-                              int quantity, LocalDate observedOn, String description, double latitude, double longitude) {}
+                              int quantity, LocalDate observedOn, String description, double latitude, double longitude,Geometry approximationArea) {}
     public record Page<T>(List<T> items, long total, int page, int size) {}
-    public record Geometry(String type, List<Double> coordinates) {}
+    public record Geometry(String type, Object coordinates) {}
     public record Feature(String type, UUID id, Geometry geometry, java.util.Map<String,Object> properties) {}
     public record GeoJson(String type, List<Feature> features, boolean truncated, int limit) {}
 }

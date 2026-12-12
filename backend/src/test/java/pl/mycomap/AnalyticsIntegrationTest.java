@@ -96,7 +96,7 @@ class AnalyticsIntegrationTest {
         String bbox="?bbox=23.865122,52.704320,23.865124,52.704322";
         for(String endpoint:List.of("summary","by-month","by-species")) {
             var data=read(reader,root+"/analytics/"+endpoint+bbox);
-            if(endpoint.equals("summary"))assertThat(data.get("observationCount").asInt()).isZero();else assertThat(data.size()).isZero();
+            if(endpoint.equals("summary"))assertThat(data.get("observationCount").asInt()).isEqualTo(1);else assertThat(data.size()).isEqualTo(1);
         }
         jdbc.update("UPDATE map_shares SET precision='EXACT' WHERE id=?",share);
         assertThat(read(reader,root+"/observations/nearby?"+original).get("total").asInt()).isEqualTo(1);
@@ -132,9 +132,11 @@ class AnalyticsIntegrationTest {
         assertThat(coarse).doesNotContain("52.704321","23.865123","=1+1").contains("COARSE");
         var data=read(reader,root+"?format=geojson");
         var masked=read(reader,"/api/observations/"+id);
-        assertThat(data.get("features").get(0).get("geometry").get("coordinates").get(0).asDouble()).isEqualTo(masked.get("longitude").asDouble());
+        assertThat(data.get("features").get(0).get("geometry")).isEqualTo(masked.get("approximationArea"));
+        assertThat(data.get("features").get(0).get("properties").get("approximationRadiusMeters").asInt()).isEqualTo(500);
+        assertThat(coarse).contains("promien_przyblizenia_m", "500");
         assertThat(data.toString()).doesNotContain("52.704321","23.865123","=1+1","photos","email");
-        assertThat(read(reader,root+"?format=geojson&bbox=23.865122,52.704320,23.865124,52.704322").get("features").size()).isZero();
+        assertThat(read(reader,root+"?format=geojson&bbox=23.865122,52.704320,23.865124,52.704322").get("features").size()).isEqualTo(1);
         assertThat(read(owner,root+"?format=geojson&speciesId=3").get("features").size()).isZero();
         jdbc.update("UPDATE map_shares SET precision='EXACT' WHERE map_id=?",map);
         assertThat(read(reader,root+"?format=geojson").get("features").get(0).get("geometry").get("coordinates").get(1).asDouble()).isEqualTo(52.704321);

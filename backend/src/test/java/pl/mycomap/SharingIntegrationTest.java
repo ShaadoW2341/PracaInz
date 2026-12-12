@@ -69,16 +69,24 @@ class SharingIntegrationTest {
         assertThat(read(recipient,"/api/maps").get("items").toString()).doesNotContain(finding.map().toString());
         String originalBox=box(52.704321,23.865123),maskedBox=box(masked.get("latitude").asDouble(),masked.get("longitude").asDouble());
         mvc.perform(get("/api/maps/"+finding.map()+"/observations").param("bbox",originalBox).with(user(recipient)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
         mvc.perform(get("/api/maps/"+finding.map()+"/observations/geojson").param("bbox",originalBox).with(user(recipient)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.features.length()").value(0));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.features.length()").value(1));
         var geo=mvc.perform(get("/api/maps/"+finding.map()+"/observations/geojson").param("bbox",maskedBox).with(user(recipient)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.features.length()").value(1)).andReturn();
-        var coordinates=json.readTree(geo.getResponse().getContentAsString()).get("features").get(0).get("geometry").get("coordinates");
-        assertThat(coordinates.get(0).asDouble()).isEqualTo(masked.get("longitude").asDouble());
-        assertThat(coordinates.get(1).asDouble()).isEqualTo(masked.get("latitude").asDouble());
+        var feature=json.readTree(geo.getResponse().getContentAsString()).get("features").get(0);
+        assertThat(feature.get("geometry")).isEqualTo(masked.get("approximationArea"));
+        assertThat(feature.get("geometry").get("type").asText()).isEqualTo("Polygon");
+        assertThat(feature.get("properties").get("approximationRadiusMeters").asInt()).isEqualTo(500);
+        assertThat(jdbc.queryForObject("SELECT ST_Covers(ST_GeomFromGeoJSON(?),location) FROM observations WHERE id=?",Boolean.class,feature.get("geometry").toString(),finding.observation())).isTrue();
+        assertThat(read(recipient,"/api/observations/"+finding.observation())).isEqualTo(masked);
+        var another=account();share(owner,finding,another);
+        assertThat(read(another,"/api/observations/"+finding.observation())).isEqualTo(masked);
+        var ownerGeometry=read(owner,"/api/maps/"+finding.map()+"/observations/geojson?bbox="+originalBox).get("features").get(0).get("geometry");
+        assertThat(ownerGeometry.get("type").asText()).isEqualTo("Point");
+        assertThat(ownerGeometry.get("coordinates").get(0).asDouble()).isEqualTo(23.865123);
         double distance=jdbc.queryForObject("SELECT ST_Distance(location::geography,mycomap_coarse_location(location)::geography) FROM observations WHERE id=?",Double.class,finding.observation());
-        assertThat(distance).isBetween(0.0,1000.0);
+        assertThat(distance).isBetween(0.0,500.0);
         assertThat(jdbc.queryForObject("SELECT ST_X(location) FROM observations WHERE id=?",Double.class,finding.observation())).isEqualTo(23.865123);
     }
 
@@ -137,6 +145,16 @@ class SharingIntegrationTest {
         mvc.perform(post("/api/maps/"+other.map()+"/shares").with(user(owner)).with(csrf()).contentType("application/json").content("{\"username\":\""+recipient.username()+"\"}")).andExpect(status().isNotFound());
         mvc.perform(delete("/api/maps/"+finding.map()).with(user(owner)).with(csrf())).andExpect(status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM map_shares WHERE id=?",Integer.class,id)).isZero();
+    }
+
+    @Test void coarseGridKeepsEverySampleInsideFiveHundredMeters() {
+        double max=jdbc.queryForObject("SELECT max(ST_Distance(p::geography,mycomap_coarse_location(p)::geography)) FROM (SELECT ST_SetSRID(ST_MakePoint(lon,lat),4326) p FROM generate_series(-180,180,3) lon CROSS JOIN generate_series(-90,90,1) lat) points",Double.class);
+        assertThat(max).isLessThan(500.0);
+        for(double[] point:new double[][]{{23.865123,52.704321},{0,0},{179.999,0},{-179.999,0},{-170,-60}}) {
+            assertThat(jdbc.queryForObject("WITH point AS (SELECT ST_SetSRID(ST_MakePoint(?,?),4326) p) SELECT ST_IsValid(mycomap_coarse_area(p)) AND ST_Covers(mycomap_coarse_area(p),p) FROM point",Boolean.class,point[0],point[1])).isTrue();
+        }
+        double radius=jdbc.queryForObject("WITH point AS (SELECT ST_SetSRID(ST_MakePoint(23.865123,52.704321),4326) p) SELECT max(ST_Distance((v).geom::geography,mycomap_coarse_location(p)::geography)) FROM point CROSS JOIN LATERAL ST_DumpPoints(mycomap_coarse_area(p)) v",Double.class);
+        assertThat(radius).isBetween(499.0,501.0);
     }
 
     @Test void coarseGridSupportsDateLineEquatorAndPoles() {

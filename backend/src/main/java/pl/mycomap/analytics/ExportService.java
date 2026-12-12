@@ -27,11 +27,11 @@ public class ExportService {
         var rows=jdbc.query(MapService.observationSelect(permission)+ObservationQuery.filter(params,species,from,to,bbox,permission)+" ORDER BY o.observed_on,o.id LIMIT 10001",params,MapService.OBS_ROW);
         if(rows.size()>10000)throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE,"EXPORT_TOO_LARGE","Eksport obejmuje maksymalnie 10 000 obserwacji. Zawęź zakres dat, gatunek lub obszar.");
         if(format.equals("csv")) {
-            var csv=new StringBuilder("\uFEFFid;gatunek;nazwa_lacinska;data;liczba_sztuk;szerokosc;dlugosc;precyzja;notatka\r\n");
-            for(var row:rows)csv.append(String.join(";",cell(row.id().toString()),cell(row.speciesName()),cell(row.latinName()),cell(row.observedOn().toString()),String.valueOf(row.quantity()),String.valueOf(row.latitude()),String.valueOf(row.longitude()),cell(permission.precision().name()),cell(row.description()))).append("\r\n");
+            var csv=new StringBuilder("\uFEFFid;gatunek;nazwa_lacinska;data;liczba_sztuk;szerokosc;dlugosc;precyzja;promien_przyblizenia_m;notatka\r\n");
+            for(var row:rows)csv.append(String.join(";",cell(row.id().toString()),cell(row.speciesName()),cell(row.latinName()),cell(row.observedOn().toString()),String.valueOf(row.quantity()),String.valueOf(row.latitude()),String.valueOf(row.longitude()),cell(permission.precision().name()),permission.coarse() ? "500" : "0",cell(row.description()))).append("\r\n");
             return new File(csv.toString().getBytes(StandardCharsets.UTF_8),"csv","text/csv;charset=UTF-8");
         }
-        var features=rows.stream().map(row->Map.of("type","Feature","id",row.id(),"geometry",Map.of("type","Point","coordinates",List.of(row.longitude(),row.latitude())),"properties",Map.of("speciesName",row.speciesName(),"speciesId",row.speciesId(),"observedOn",row.observedOn(),"quantity",row.quantity(),"description",row.description(),"precision",permission.precision()))).toList();
+        var features=rows.stream().map(row->Map.of("type","Feature","id",row.id(),"geometry",row.approximationArea()!=null ? row.approximationArea() : new MapDtos.Geometry("Point",List.of(row.longitude(),row.latitude())),"properties",Map.of("speciesName",row.speciesName(),"speciesId",row.speciesId(),"observedOn",row.observedOn(),"quantity",row.quantity(),"description",row.description(),"precision",permission.precision(),"approximationRadiusMeters",permission.coarse() ? 500 : 0))).toList();
         try{return new File(json.writeValueAsBytes(Map.of("type","FeatureCollection","features",features)),"geojson","application/geo+json;charset=UTF-8");}
         catch(JsonProcessingException e){throw new IllegalStateException("Cannot serialize export",e);}
     }

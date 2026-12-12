@@ -22,7 +22,7 @@ public class MapService {
 
     private static final String MAP_SELECT = "SELECT m.*,u.username owner_username, (SELECT count(*) FROM observations o WHERE o.map_id=m.id) observation_count FROM mushroom_maps m JOIN app_users u ON u.id=m.owner_id ";
     private static final RowMapper<MapView> MAP_ROW = (rs,n) -> new MapView(rs.getObject("id",UUID.class),rs.getString("name"),rs.getString("description"),rs.getBoolean("is_default"),rs.getLong("observation_count"),true,rs.getString("owner_username"),MapPrecision.EXACT);
-    public static final RowMapper<Observation> OBS_ROW = (rs,n) -> new Observation(rs.getObject("id",UUID.class),rs.getObject("map_id",UUID.class),rs.getLong("species_id"),rs.getString("polish_name"),rs.getString("latin_name"),rs.getInt("quantity"),rs.getObject("observed_on",LocalDate.class),rs.getString("description"),rs.getDouble("lat"),rs.getDouble("lon"));
+    public static final RowMapper<Observation> OBS_ROW = (rs,n) -> new Observation(rs.getObject("id",UUID.class),rs.getObject("map_id",UUID.class),rs.getLong("species_id"),rs.getString("polish_name"),rs.getString("latin_name"),rs.getInt("quantity"),rs.getObject("observed_on",LocalDate.class),rs.getString("description"),rs.getDouble("lat"),rs.getDouble("lon"),LocationGeometry.read(rs.getString("area_geojson")));
 
     public void ensureDefault(UUID owner) {
         jdbc.update("INSERT INTO mushroom_maps(id,owner_id,name,is_default) VALUES (:id,:owner,'Moje znaleziska',true) ON CONFLICT(owner_id) WHERE is_default DO NOTHING",Map.of("id",UUID.randomUUID(),"owner",owner));
@@ -115,11 +115,11 @@ public class MapService {
         if (bbox == null || bbox.isBlank()) throw invalid("Wskaż obszar mapy.");
         var params = new MapSqlParameterSource("map",map);
         var rows = jdbc.query(observationSelect(permission)+ObservationQuery.filter(params,species,from,to,bbox,permission)+" ORDER BY o.id LIMIT 1001",params,OBS_ROW);
-        var features = rows.stream().limit(1000).map(o -> new Feature("Feature",o.id(),new Geometry("Point",List.of(o.longitude(),o.latitude())),Map.<String,Object>of("id",o.id(),"speciesName",o.speciesName(),"quantity",o.quantity(),"observedOn",o.observedOn()))).toList();
+        var features = rows.stream().limit(1000).map(o -> new Feature("Feature",o.id(),o.approximationArea()!=null ? o.approximationArea() : new Geometry("Point",List.of(o.longitude(),o.latitude())),Map.<String,Object>of("id",o.id(),"speciesName",o.speciesName(),"quantity",o.quantity(),"observedOn",o.observedOn(),"approximationRadiusMeters",permission.coarse() ? 500 : 0))).toList();
         return new GeoJson("FeatureCollection",features,rows.size()>1000,1000);
     }
     public static String observationSelect(Access permission) {
-        return "SELECT o.id,o.map_id,o.species_id,o.quantity,o.observed_on,"+(permission.coarse() ? "''::text" : "o.description")+" description,s.polish_name,s.latin_name,ST_Y("+permission.locationSql()+") lat,ST_X("+permission.locationSql()+") lon FROM observations o JOIN mushroom_species s ON s.id=o.species_id ";
+        return "SELECT o.id,o.map_id,o.species_id,o.quantity,o.observed_on,"+(permission.coarse() ? "''::text" : "o.description")+" description,s.polish_name,s.latin_name,ST_Y("+permission.locationSql()+") lat,ST_X("+permission.locationSql()+") lon,"+(permission.coarse() ? "ST_AsGeoJSON(mycomap_coarse_area(o.location))" : "NULL::text")+" area_geojson FROM observations o JOIN mushroom_species s ON s.id=o.species_id ";
     }
     private void pagination(int page,int size) { if (page<0 || page>100000 || size<1 || size>100) throw invalid("Nieprawidłowy numer lub rozmiar strony."); }
     private String name(String name) { if (name.trim().isEmpty()) throw invalid("Podaj nazwę mapy."); return name.trim(); }

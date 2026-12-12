@@ -2,11 +2,12 @@ import { mutate, request } from '../../api/http';
 
 export type MushroomMap = { id: string; name: string; description: string; isDefault: boolean; observationCount: number; canEdit: boolean; ownerUsername: string; precision: 'COARSE' | 'EXACT' };
 export type Species = { id: number; polishName: string; latinName: string | null };
-export type Observation = { id: string; mapId: string; speciesId: number; speciesName: string; latinName: string | null; quantity: number; observedOn: string; description: string; latitude: number; longitude: number };
+export type Observation = { id: string; mapId: string; speciesId: number; speciesName: string; latinName: string | null; quantity: number; observedOn: string; description: string; latitude: number; longitude: number; approximationArea?: LocationGeometry | null };
 export type ObservationInput = Pick<Observation, 'speciesId' | 'quantity' | 'observedOn' | 'description' | 'latitude' | 'longitude'>;
 export type Page<T> = { items: T[]; total: number; page: number; size: number };
 export type Filters = { speciesId: string; from: string; to: string };
-export type Features = { type: 'FeatureCollection'; features: { type: 'Feature'; id: string; geometry: { type: 'Point'; coordinates: [number, number] }; properties: { id: string; speciesName: string; quantity: number; observedOn: string } }[]; truncated: boolean; limit: number };
+export type LocationGeometry = { type: 'Point'; coordinates: [number, number] } | { type: 'Polygon'; coordinates: number[][][] } | { type: 'MultiPolygon'; coordinates: number[][][][] };
+export type Features = { type: 'FeatureCollection'; features: { type: 'Feature'; id: string; geometry: LocationGeometry; properties: { id: string; speciesName: string; quantity: number; observedOn: string } }[]; truncated: boolean; limit: number };
 
 function query(filters: Filters, extra: Record<string,string> = {}) {
   const params = new URLSearchParams(extra);

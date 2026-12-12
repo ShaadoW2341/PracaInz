@@ -21,7 +21,9 @@ public final class ObservationQuery {
             catch (NumberFormatException e) { throw invalid("Nieprawidłowy obszar mapy."); }
             if (b.length != 4 || Arrays.stream(b).anyMatch(v -> !Double.isFinite(v)) || b[0]<-180 || b[2]>180 || b[1]<-90 || b[3]>90 || b[0]>=b[2] || b[1]>=b[3] || b[2]-b[0]>120 || b[3]-b[1]>80) throw invalid("Nieprawidłowy lub zbyt duży obszar. Przybliż mapę.");
             params.addValue("west",b[0]).addValue("south",b[1]).addValue("east",b[2]).addValue("north",b[3]);
-            sql+=" AND "+permission.locationSql()+" && ST_MakeEnvelope(:west,:south,:east,:north,4326)";
+            sql+=permission.coarse()
+                    ? " AND ST_DWithin(("+permission.locationSql()+")::geography,ST_MakeEnvelope(:west,:south,:east,:north,4326)::geography,500)"
+                    : " AND o.location && ST_MakeEnvelope(:west,:south,:east,:north,4326)";
         }
         return sql;
     }

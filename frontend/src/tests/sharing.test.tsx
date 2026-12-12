@@ -11,7 +11,7 @@ import * as sharing from '../features/sharing/api';
 import * as photos from '../features/photos/api';
 
 vi.mock('../features/auth/AuthProvider', () => ({ useAuth: () => ({user:{id:'reader',username:'Odbiorca',role:'USER'},logout:async()=>{}}) }));
-vi.mock('../features/maps/InteractiveMap', () => ({ InteractiveMap: ({readOnly}:{readOnly:boolean}) => <div data-testid="map" data-readonly={String(readOnly)} /> }));
+vi.mock('../features/maps/InteractiveMap', () => ({ InteractiveMap: ({readOnly,approximate}:{readOnly:boolean;approximate:boolean}) => <div data-testid="map" data-approximate={String(approximate)} data-readonly={String(readOnly)} /> }));
 vi.mock('../components/EditorDialog', () => ({ EditorDialog: ({label,children}:{label:string;children:ReactNode}) => <div role="dialog" aria-label={label}>{children}</div> }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -38,6 +38,10 @@ it('odbiorca nie dostaje kontrolek edycji ani zapytań o prywatne zdjęcia',asyn
   expect(await screen.findByText('Notatki są prywatne w trybie przybliżonym.')).toBeInTheDocument();
   expect(screen.queryByRole('button',{name:'Edytuj'})).not.toBeInTheDocument();
   expect(images).not.toHaveBeenCalled();
+  expect(screen.getByTestId('map')).toHaveAttribute('data-approximate','true');
+  expect(screen.queryByText(/52.705000/)).not.toBeInTheDocument();
+  expect(screen.getByText(/dokładne miejsce znajduje się wewnątrz/)).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Heatmapa'})).not.toBeInTheDocument();
 });
 
 it('po cofnięciu dostępu usuwa widok danych także z pamięci zapytań',async()=>{
