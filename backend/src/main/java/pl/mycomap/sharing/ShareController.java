@@ -24,4 +24,16 @@ public class ShareController {
     public Share update(@AuthenticationPrincipal SessionUser user,@PathVariable UUID map,@PathVariable UUID id,@Valid @RequestBody PrecisionInput input) { return service.update(user.id(),map,id,input); }
     @DeleteMapping("/maps/{map}/shares/{id}")
     public ResponseEntity<Void> revoke(@AuthenticationPrincipal SessionUser user,@PathVariable UUID map,@PathVariable UUID id) { service.revoke(user.id(),map,id); return ResponseEntity.noContent().build(); }
+
+    @GetMapping("/maps/{map}/observations/{observation}/recipient-note")
+    public Note note(@AuthenticationPrincipal SessionUser user, @PathVariable UUID map,
+                     @PathVariable UUID observation, @RequestParam(required=false) UUID share) {
+        return service.note(user.id(), map, observation, share);
+    }
+
+    @PatchMapping("/maps/{map}/observations/{observation}/recipient-note")
+    public Note saveNote(@AuthenticationPrincipal SessionUser user, @PathVariable UUID map,
+                         @PathVariable UUID observation, @RequestParam UUID share, @Valid @RequestBody Note note) {
+        return service.saveNote(user.id(), map, observation, share, note);
+    }
 }

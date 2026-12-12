@@ -143,3 +143,12 @@ it('administrator ma panel i widzi odmowę odebrania dostępu ostatniemu adminis
   expect(await screen.findByRole('button', { name: 'Edytuj' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Dodaj gatunek' })).toBeEnabled();
 });
+
+it('po błędzie połączenia pozwala ponownie otworzyć ekran logowania', async () => {
+  const mock = server();
+  mock.mockResolvedValueOnce(new Response('Bad Gateway', {status:502}));
+  show('/app');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sprawdź połączenie');
+  fireEvent.click(screen.getByRole('button',{name:'Spróbuj ponownie'}));
+  expect(await screen.findByRole('heading',{name:'Wróć na leśną ścieżkę'})).toBeInTheDocument();
+});

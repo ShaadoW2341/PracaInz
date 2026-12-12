@@ -44,6 +44,10 @@ public class ShareService {
             throw new ApiException(HttpStatus.CONFLICT,"SHARE_EXISTS","Ta mapa jest już udostępniona temu użytkownikowi.");
         UUID id=UUID.randomUUID();
         jdbc.update("INSERT INTO map_shares(id,map_id,shared_with_user_id,precision) VALUES (:id,:map,:recipient,:precision)",Map.of("id",id,"map",map,"recipient",recipient,"precision",input.precision().name()));
+        if (input.note()!=null && !input.note().isBlank()) {
+            if (input.observationId()==null) throw invalid("Wybierz znalezisko dla notatki.");
+            saveNote(owner,map,input.observationId(),id,new Note(input.note()));
+        }
         return find(map,id);
     }
     public Share update(UUID owner,UUID map,UUID id,PrecisionInput input) {
@@ -55,6 +59,42 @@ public class ShareService {
         maps.map(owner,map);
         if(jdbc.update("DELETE FROM map_shares WHERE id=:id AND map_id=:map",Map.of("id",id,"map",map))==0) throw notFound();
     }
+    public Note note(UUID actor, UUID map, UUID observation, UUID share) {
+        String sql = """
+                SELECT coalesce(n.body,'') FROM observations o
+                JOIN mushroom_maps m ON m.id=o.map_id
+                JOIN app_users owner ON owner.id=m.owner_id
+                JOIN map_shares s ON s.map_id=m.id
+                LEFT JOIN observation_share_notes n ON n.share_id=s.id AND n.observation_id=o.id
+                WHERE m.id=:map AND o.id=:observation AND
+                """;
+        var params = new org.springframework.jdbc.core.namedparam.MapSqlParameterSource()
+                .addValue("actor",actor).addValue("map",map).addValue("observation",observation);
+        if (share == null) {
+            sql += "s.shared_with_user_id=:actor AND owner.account_enabled AND owner.email_verified";
+        } else {
+            sql += "m.owner_id=:actor AND s.id=:share";
+            params.addValue("share",share);
+        }
+        return jdbc.query(sql,params,(rs,n)->new Note(rs.getString(1))).stream().findFirst().orElseThrow(this::notFound);
+    }
+
+    public Note saveNote(UUID owner, UUID map, UUID observation, UUID share, Note input) {
+        maps.map(owner,map);
+        note(owner,map,observation,share);
+        String body=input.text().strip();
+        var params=Map.of("share",share,"observation",observation,"body",body);
+        if (body.isEmpty()) {
+            jdbc.update("DELETE FROM observation_share_notes WHERE share_id=:share AND observation_id=:observation",params);
+        } else {
+            jdbc.update("""
+                    INSERT INTO observation_share_notes(share_id,observation_id,body) VALUES (:share,:observation,:body)
+                    ON CONFLICT (share_id,observation_id) DO UPDATE SET body=excluded.body
+                    """,params);
+        }
+        return new Note(body);
+    }
+
     private Share find(UUID map,UUID id) {
         return jdbc.query(SELECT+"WHERE s.id=:id AND s.map_id=:map",Map.of("id",id,"map",map),ROW).stream().findFirst().orElseThrow(this::notFound);
     }

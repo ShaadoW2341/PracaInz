@@ -12,7 +12,7 @@ import { ObservationForm, type Coordinates } from './ObservationForm';
 import { PhotoGallery } from '../photos/PhotoGallery';
 import { EditorDialog } from '../../components/EditorDialog';
 import { CollapsibleFilters } from '../../components/CollapsibleFilters';
-import { ExportButtons } from './ExportButtons';
+import { FindingNote } from '../sharing/FindingNote';
 import { SharingDialog } from '../sharing/SharingDialog';
 import * as api from './api';
 
@@ -110,7 +110,6 @@ export function MapsWorkspace() {
         {(!bbox || features.data?.truncated) && <p className="stage-note">Przybliż mapę, aby zobaczyć wszystkie obserwacje. Jednorazowo wyświetlamy maksymalnie 1000 obserwacji.</p>}
       </section>
       <section className="card findings-card" id="findings"><div className="section-title"><h2>Znaleziska {!invalidDates && !list.isError && list.data ? `(${list.data.total})` : ''}</h2><span>Według daty znalezienia</span></div>
-        {id && selectedMap.isSuccess && <ExportButtons mapId={id} filters={filters} disabled={invalidDates} />}
         {list.isFetching && <p role="status">Wczytywanie znalezisk…</p>}
         {!invalidDates && !list.isError && list.data?.items.length===0 && <div className="list-empty"><Icon name="mushroom" size={31} /><h3>{hasFilters ? 'Brak znalezisk dla tych filtrów' : 'Jeszcze pusto na tej ścieżce'}</h3><p>{hasFilters ? 'Zmień gatunek lub zakres dat, aby zobaczyć inne wpisy.' : readOnly ? 'Na tej mapie nie ma jeszcze znalezisk.' : 'Wskaż miejsce na mapie i dodaj pierwsze znalezisko.'}</p></div>}
         <div className="findings-list">{!invalidDates && !list.isError && list.data?.items.map(o=><button key={o.id} className={`finding-row ${selectedId===o.id?'selected':''}`} onClick={()=>select(o.id)}><span className="finding-icon"><Icon name="mushroom" /></span><span><strong>{o.speciesName}</strong><small>{o.observedOn} · {o.quantity} szt.</small></span><Icon name="arrow" size={17} /></button>)}</div>
@@ -121,6 +120,8 @@ export function MapsWorkspace() {
       {detail && <section className="card observation-card"><div className="card-heading"><h2>Szczegóły znaleziska</h2><button className="text-button" onClick={()=>setSelectedId(undefined)}>Zamknij</button></div><span className="detail-mushroom"><Icon name="mushroom" size={36} /></span><h3 className="observation-name">{detail.speciesName}</h3>{detail.latinName && <p className="latin-name">{detail.latinName}</p>}<dl className="observation-data"><dt>Data znalezienia</dt><dd>{detail.observedOn}</dd><dt>Liczba sztuk</dt><dd>{detail.quantity}</dd><dt>{readOnly && precision==='COARSE' ? 'Lokalizacja przybliżona' : 'Współrzędne GPS'}</dt><dd>{readOnly && precision==='COARSE' ? 'Obszar o średnicy 1 km; dokładne miejsce znajduje się wewnątrz.' : `${detail.latitude.toFixed(6)}, ${detail.longitude.toFixed(6)}`}</dd><dt>Notatka</dt><dd className="observation-note">{readOnly && precision==='COARSE' ? 'Notatki są prywatne w trybie przybliżonym.' : detail.description || 'Brak notatki'}</dd></dl>{canEdit && <div className="action-row"><button className="secondary-button" onClick={()=>{setEditingObservation(detail);setEditor('observation');setDraftKey(v=>v+1);}}>Edytuj</button><button className="text-button danger" onClick={()=>{setConfirmation('observation');deletion.reset();}}>Usuń</button></div>}</section>}
       {!selectedId && <section className="card observation-card"><div className="card-heading"><h2>Szczegóły znaleziska</h2><Icon name="pin" size={18} /></div><MushroomIllustration /><div className="observation-empty"><h3>Każde odkrycie ma historię</h3><p>Wybierz znalezisko na mapie lub wpis na liście, aby zobaczyć szczegóły. {canEdit ? 'Wskaż miejsce na mapie i wybierz „Dodaj znalezisko”, aby zapisać nowy wpis.' : readOnly ? 'Ta mapa jest dostępna tylko do odczytu.' : 'Wczytywanie uprawnień mapy…'}</p></div></section>}
       {selectedId && selected.isError && <section className="card observation-card"><h2>Nie udało się wczytać znaleziska</h2><p className="photo-help">Wpis mógł zostać usunięty lub wystąpił problem z połączeniem.</p><button className="secondary-button" onClick={()=>void selected.refetch()}>Wczytaj szczegóły ponownie</button><button className="text-button" onClick={()=>setSelectedId(undefined)}>Zamknij szczegóły</button></section>}
+      {detail && readOnly && <FindingNote key={detail.id} map={detail.mapId} observation={detail.id} />}
+      {detail && canEdit && <button className="secondary-button" onClick={()=>setSharingOpen(true)}>Notatka dla odbiorcy</button>}
       {detail && canEdit && <section className="card observation-card"><PhotoGallery key={detail.id} observationId={detail.id} /></section>}
       {detail && readOnly && <section className="card observation-card"><h3>Prywatne zdjęcia</h3><p className="photo-help">Udostępnienie mapy nie obejmuje zdjęć właściciela.</p></section>}
 
@@ -128,7 +129,7 @@ export function MapsWorkspace() {
     <section className="privacy-card" id="privacy"><Icon name="lock" /><div><h3>Twoje miejsca. Twoje zasady.</h3><p>Właściciel wybiera, komu udostępnia mapę i z jaką dokładnością. Zdjęcia pozostają prywatne. Słownik gatunków nie służy ocenie jadalności.</p></div></section>
     <footer className="dashboard-footer"><span>MycoMap · Twój leśny dziennik</span><span>Zachowaj swoje odkrycia na mapie.</span></footer>
   </main></div>
-    {sharingOpen && canEdit && selectedMap.data && <SharingDialog map={selectedMap.data} onClose={()=>setSharingOpen(false)} />}
+    {sharingOpen && canEdit && selectedMap.data && <SharingDialog observation={detail} map={selectedMap.data} onClose={()=>setSharingOpen(false)} />}
     {editor==='map' && canEdit && <EditorDialog label={editingMap ? 'Ustawienia mapy' : 'Nowa mapa'} busy={editorPending} onClose={closeEditor}>
       <MapForm key={editingMap?.id ?? 'new-map'} initial={editingMap} onClose={closeEditor} onPendingChange={setEditorPending}
         onSaved={result=>{switchMap(result.id);setMapPage(0);}} />

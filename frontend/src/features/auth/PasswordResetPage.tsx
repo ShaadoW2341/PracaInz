@@ -13,7 +13,8 @@ export function PasswordResetPage({mode}:{mode:'request'|'reset'}) {
     event.preventDefault();if(pending)return;setError('');setNotice('');
     if(mode==='reset') {
       if(password!==confirmation){setError('Hasła muszą być takie same.');return;}
-      if(password.length<12 || new TextEncoder().encode(password).length>72){setError('Hasło musi mieć minimum 12 znaków i maksymalnie 72 bajty UTF-8.');return;}
+      if(password.length<12){setError('Użyj co najmniej 12 znaków.');return;}
+      if(new TextEncoder().encode(password).length>72){setError('Hasło jest zbyt długie. Użyj mniej znaków.');return;}
     }
     setPending(true);
     try {
@@ -32,7 +33,7 @@ export function PasswordResetPage({mode}:{mode:'request'|'reset'}) {
       {mode==='request' ? <><label htmlFor="reset-email">Adres e-mail konta</label><input id="reset-email" type="email" autoComplete="email" autoCapitalize="none" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} disabled={pending} /></> : <>
         <label htmlFor="new-password">Nowe hasło</label><input id="new-password" type="password" autoComplete="new-password" required minLength={12} maxLength={72} value={password} onChange={e=>setPassword(e.target.value)} disabled={pending} />
         <label htmlFor="confirm-password">Powtórz nowe hasło</label><input id="confirm-password" type="password" autoComplete="new-password" required maxLength={72} value={confirmation} onChange={e=>setConfirmation(e.target.value)} disabled={pending} />
-        <p className="photo-help">Minimum 12 znaków, maksymalnie 72 bajty UTF-8. Polskie znaki zajmują więcej niż jeden bajt.</p></>}
+        <p className="photo-help">Użyj co najmniej 12 znaków.</p></>}
       <button className="auth-submit" disabled={pending}>{pending ? 'Chwileczkę…' : mode==='request' ? 'Wyślij link do zmiany hasła' : 'Zapisz nowe hasło'}</button>
     </form>}
     {mode==='reset' && !done && <p className="auth-switch"><Link to="/forgot-password">Poproś o nowy link</Link></p>}

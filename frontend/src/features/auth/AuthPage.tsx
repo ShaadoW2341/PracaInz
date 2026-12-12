@@ -27,7 +27,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     if (pending) return;
     setError(''); setFields({});
     if (isRegister && password !== confirmation) { setFields({ confirmation: 'Hasła muszą być takie same.' }); return; }
-    if (new TextEncoder().encode(password).length > 72) { setFields({ password: 'Hasło może zajmować maksymalnie 72 bajty UTF-8. Użyj mniej znaków.' }); return; }
+    if (new TextEncoder().encode(password).length > 72) { setFields({ password: 'Hasło jest zbyt długie. Użyj mniej znaków.' }); return; }
     setPending(true);
     try {
       if (isRegister) {
@@ -58,7 +58,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         <h1>{isRegister ? 'Załóż swój dziennik' : 'Wróć na leśną ścieżkę'}</h1>
         <p className="auth-intro">{isRegister ? 'Utwórz konto i przygotuj miejsce na swoje odkrycia.' : 'Zaloguj się do swojej przestrzeni MycoMap.'}</p>
         {!isRegister && state?.registered && <p className="auth-success" role="status">Konto zostało utworzone. Sprawdź pocztę i potwierdź adres e-mail, zanim się zalogujesz.</p>}
-        {auth.isError && <p className="auth-notice">Serwer jest chwilowo niedostępny. Możesz ponowić próbę logowania po jego uruchomieniu.</p>}
+        {auth.isError && <p className="auth-notice">Nie udało się połączyć z MycoMap. Spróbuj ponownie za chwilę.</p>}
         <form onSubmit={submit} aria-busy={pending}>
           <label htmlFor="username">Nazwa użytkownika</label>
           <input id="username" name="username" value={username} onChange={event => setUsername(event.target.value)} required minLength={isRegister ? 3 : undefined} maxLength={32} pattern={isRegister ? '[A-Za-z0-9_.\\-]{3,32}' : undefined} autoComplete="username" autoCapitalize="none" spellCheck={false} aria-invalid={!!fields.username} aria-describedby={fields.username ? 'username-error' : isRegister ? 'username-hint' : undefined} disabled={pending} />
@@ -67,7 +67,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           {isRegister && <><label htmlFor="email">Adres e-mail</label><input id="email" name="email" type="email" value={email} onChange={event => setEmail(event.target.value)} required maxLength={254} autoComplete="email" autoCapitalize="none" aria-invalid={!!fields.email} aria-describedby={fields.email ? 'email-error' : undefined} disabled={pending} />{fields.email && <small className="field-error" id="email-error">{fields.email}</small>}</>}
           <label htmlFor="password">Hasło</label>
           <input id="password" name="password" type="password" value={password} onChange={event => setPassword(event.target.value)} required minLength={isRegister ? 12 : undefined} maxLength={72} autoComplete={isRegister ? 'new-password' : 'current-password'} aria-invalid={!!fields.password} aria-describedby={fields.password ? 'password-error' : isRegister ? 'password-hint' : undefined} disabled={pending} />
-          {isRegister && !fields.password && <small id="password-hint">Minimum 12 znaków. Maksymalnie 72 bajty UTF-8; polskie znaki zajmują więcej niż jeden bajt.</small>}
+          {isRegister && !fields.password && <small id="password-hint">Użyj co najmniej 12 znaków.</small>}
           {fields.password && <small className="field-error" id="password-error">{fields.password}</small>}
           {isRegister && <><label htmlFor="confirmation">Powtórz hasło</label><input id="confirmation" name="confirmation" type="password" value={confirmation} onChange={event => setConfirmation(event.target.value)} required autoComplete="new-password" maxLength={72} aria-invalid={!!fields.confirmation} aria-describedby={fields.confirmation ? 'confirmation-error' : undefined} disabled={pending} />{fields.confirmation && <small className="field-error" id="confirmation-error">{fields.confirmation}</small>}</>}
           {error && <p className="auth-error" role="alert">{error}</p>}

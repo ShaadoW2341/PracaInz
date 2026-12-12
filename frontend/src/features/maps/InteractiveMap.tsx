@@ -80,7 +80,7 @@ export function InteractiveMap({ data, selectedId, focus, mapId, readOnly=false,
         if (hit?.properties?.cluster_id != null && hit.geometry.type==='Point') {
           const center=hit.geometry.coordinates as [number,number];
           void (view.getSource('findings') as GeoJSONSource).getClusterExpansionZoom(Number(hit.properties.cluster_id))
-            .then(zoom=>{if(!disposed)view.easeTo({center,zoom});}).catch(()=>setError('Nie udało się rozwinąć klastra. Przybliż mapę ręcznie.'));
+            .then(zoom=>{if(!disposed)view.easeTo({center,zoom});}).catch(()=>setError('Nie udało się przybliżyć grupy znalezisk. Przybliż mapę ręcznie.'));
         } else if (hit?.properties?.id) {
           if(callbacks.current.approximate && hit.geometry.type==='Point')view.easeTo({center:hit.geometry.coordinates as [number,number],zoom:13});
           callbacks.current.onSelect(String(hit.properties.id));
@@ -105,8 +105,8 @@ export function InteractiveMap({ data, selectedId, focus, mapId, readOnly=false,
           close?.setAttribute('aria-label','Zamknij wybór miejsca'); close?.setAttribute('title','Zamknij');
         }
       });
-      view.on('error',()=>setError('Nie udało się wczytać części mapy. Sprawdź połączenie lub użyj lokalizacji GPS w formularzu.'));
-    }).catch(()=>{if(!disposed)setError('Mapa jest niedostępna. Przeglądarka musi obsługiwać WebGL. Możesz użyć lokalizacji GPS w formularzu.');});
+      view.on('error',()=>setError('Nie udało się wczytać części mapy. Sprawdź połączenie i odśwież stronę.'));
+    }).catch(()=>{if(!disposed)setError('Nie udało się wyświetlić mapy. Odśwież stronę lub otwórz ją w innej przeglądarce.');});
     return ()=>{disposed=true;popup.current?.remove();popup.current=null;map.current?.remove();map.current=null;};
   },[styleUrl]);
   useEffect(()=>{popup.current?.remove();popup.current=null;},[mapId,selectedId,readOnly]);
@@ -129,7 +129,7 @@ export function InteractiveMap({ data, selectedId, focus, mapId, readOnly=false,
   useEffect(()=>{if(!ready || !map.current)return;map.current.setPaintProperty('finding-points','circle-color',['case',['==',['get','id'],selectedId ?? ''],'#b7803d','#64834c']);map.current.setPaintProperty('approximate-outline','line-width',['case',['==',['get','id'],selectedId ?? ''],4,2]);},[selectedId,ready]);
   useEffect(()=>{if(ready && focus)map.current?.easeTo({center:[focus.longitude,focus.latitude],zoom:Math.max(map.current.getZoom(),approximate ? 13 : 10)});},[focus?.latitude,focus?.longitude,ready,approximate]);
   return <section className="map-card interactive-map" aria-label="Mapa Twoich znalezisk"><div className="map-canvas" ref={container} />
-    {!styleUrl && <div className="map-empty"><h3>Mapa jest niedostępna</h3><p>Możesz nadal dodać znalezisko, korzystając z lokalizacji GPS w formularzu.</p></div>}
+    {!styleUrl && <div className="map-empty"><h3>Mapa jest niedostępna</h3>{!readOnly && <p>Możesz nadal dodać znalezisko, korzystając z lokalizacji GPS w formularzu.</p>}</div>}
     {styleUrl && !ready && !error && <span className="map-label" role="status">Wczytywanie mapy…</span>}
     {error && <p className="map-error" role="alert">{error}</p>}
     {ready && <span className="map-label">{onLocate ? 'Kliknij mapę, aby wskazać środek wyszukiwania' : approximate ? 'Obszary przybliżone · średnica 1 km' : heatmap ? 'Gęstość zarejestrowanych obserwacji' : markerHint ?? (readOnly ? 'Wybierz znacznik, aby zobaczyć znalezisko' : 'Kliknij mapę, a następnie „Dodaj znalezisko”')}</span>}

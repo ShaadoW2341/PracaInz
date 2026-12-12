@@ -36,7 +36,8 @@ export function ObservationForm({ mapId, species, initial, coordinates, onClose,
   useEffect(() => { onPendingChange?.(save.isPending); }, [save.isPending,onPendingChange]);
   function locate() {
     setGpsError('');
-    if (!navigator.geolocation) { setGpsError('Przeglądarka nie obsługuje geolokalizacji. Zamknij formularz i wybierz miejsce na mapie.'); return; }
+    if (window.isSecureContext===false) { setGpsError('Aby pobrać lokalizację, otwórz stronę przez HTTPS. Możesz też wybrać miejsce na mapie.'); return; }
+    if (!navigator.geolocation) { setGpsError('Lokalizacja jest niedostępna. Zamknij formularz i wybierz miejsce na mapie.'); return; }
     setGpsPending(true);
     navigator.geolocation.getCurrentPosition(position => {
       setDraft(value => ({...value,latitude:position.coords.latitude.toFixed(6),longitude:position.coords.longitude.toFixed(6)})); setGpsPending(false);

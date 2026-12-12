@@ -3,7 +3,6 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../../components/Icon';
 import { CollapsibleFilters } from '../../components/CollapsibleFilters';
-import { ExportButtons } from '../maps/ExportButtons';
 import { ApiError } from '../../api/http';
 import { InteractiveMap } from '../maps/InteractiveMap';
 import type { Coordinates } from '../maps/ObservationForm';
@@ -45,6 +44,7 @@ export function AnalyticsWorkspace({id}:{id:string}) {
   function choose(point:Coordinates){setCenter(point);setPage(0);setPicking(false);setGpsError('');setSelectedId(undefined);}
   function locate(){
     setGpsError('');
+    if(window.isSecureContext===false){setGpsError('Aby pobrać lokalizację, otwórz stronę przez HTTPS lub wskaż punkt na mapie.');return;}
     if(!navigator.geolocation){setGpsError('Ta przeglądarka nie obsługuje lokalizacji GPS. Wskaż punkt na mapie.');return;}
     setGpsBusy(true);
     navigator.geolocation.getCurrentPosition(position=>{const point={latitude:position.coords.latitude,longitude:position.coords.longitude};choose(point);setFocus(point);setGpsBusy(false);},error=>{setGpsBusy(false);setGpsError(error.code===1 ? 'Brak zgody na lokalizację. Możesz wskazać punkt na mapie.' : 'Nie udało się pobrać lokalizacji. Spróbuj ponownie lub wskaż punkt na mapie.');},{timeout:10000,maximumAge:60000});
@@ -57,8 +57,7 @@ export function AnalyticsWorkspace({id}:{id:string}) {
     {map.data?.canEdit===false && <section className="shared-access-note"><div><strong>Mapa od: {map.data.ownerUsername} · tylko odczyt</strong><p>{precision==='COARSE' ? 'Mapa pokazuje obszary o średnicy 1 km. Odległości dotyczą ich umownych środków.' : 'Analizy korzystają z dokładnych lokalizacji udostępnionych przez właściciela.'}</p></div></section>}
     <section className="card analytics-filters"><CollapsibleFilters label="Filtry analizy" activeCount={Object.values(filters).filter(Boolean).length+Number(inView)}><h2>Zakres analizy</h2><div className="filter-bar live-filters"><label>Gatunek<select value={filters.speciesId} onChange={e=>filter({speciesId:e.target.value})}><option value="">Wszystkie gatunki</option>{species.data?.map(s=><option key={s.id} value={s.id}>{s.polishName}</option>)}</select></label><label>Od<input type="date" value={filters.from} onChange={e=>filter({from:e.target.value})} /></label><label>Do<input type="date" value={filters.to} onChange={e=>filter({to:e.target.value})} /></label><button className="text-button" onClick={()=>{setFilters(emptyFilters);setInView(false);setPage(0);}}>Wyczyść filtry</button></div><label className="analytics-checkbox"><input type="checkbox" checked={inView} onChange={e=>setInView(e.target.checked)} /> Statystyki tylko dla widocznego obszaru mapy</label></CollapsibleFilters></section>
     {invalidDates && <p className="form-alert" role="alert">Data „Od” nie może być późniejsza niż data „Do”.</p>}
-    {map.isSuccess && <ExportButtons mapId={id} filters={filters} bbox={inView ? bbox : ''} disabled={invalidDates || (inView && !bbox)} />}
-    {failed && <p className="form-alert" role="alert">{failed.message} <button className="text-button" onClick={()=>void client.invalidateQueries({queryKey:['maps']})}>Spróbuj ponownie</button></p>}
+    {failed && <p className="form-alert" role="alert">{failed.message} <button className="text-button" onClick={()=>void client.invalidateQueries({predicate:query=>query.queryKey[0]==='maps' || query.queryKey[0]==='species'})}>Spróbuj ponownie</button></p>}
     {stats.isFetching && <p role="status">Wczytywanie statystyk…</p>}
     {inView && !bbox && <p className="stage-note">Przybliż mapę, aby wyznaczyć obszar statystyk.</p>}
     {enabled && !stats.isError && (!inView || !!bbox) && stats.data && <>
@@ -72,7 +71,7 @@ export function AnalyticsWorkspace({id}:{id:string}) {
     </>}
     <section className="map-section analytics-map"><div className="map-toolbar"><div><h2>Rozmieszczenie obserwacji</h2><p className="photo-help">{precision==='COARSE' ? 'Koło obejmuje dokładne miejsce znaleziska; jego środek jest umowny.' : 'Heatmapa waży każdy wpis jednakowo, niezależnie od liczby sztuk.'}</p></div>{precision!=='COARSE' && <div className="map-mode" role="group" aria-label="Sposób prezentacji mapy"><button aria-pressed={!heatmap} onClick={()=>setHeatmap(false)}>Znaczniki</button><button aria-pressed={heatmap} onClick={()=>setHeatmap(true)}>Heatmapa</button></div>}</div>
       <InteractiveMap approximate={precision==='COARSE'} readOnly mapId={id} data={enabled && !features.isError ? features.data : undefined} heatmap={heatmap && precision!=='COARSE'} markerHint="Znaczniki zarejestrowanych obserwacji" selectedId={selectedId} focus={focus} searchCenter={center} onLocate={picking ? choose : undefined} onPick={()=>{}} onSelect={setSelectedId} onBounds={setBbox} />
-      <div className="map-footer"><span>{features.isFetching ? 'Wczytywanie punktów…' : `${enabled && !features.isError ? features.data?.features.length ?? 0 : 0} obserwacji w widocznym obszarze`}</span>{heatmap && precision!=='COARSE' && <span className="heatmap-legend">Mniej <i /> Więcej obserwacji</span>}</div>
+      <div className="map-footer"><span>{features.isError ? 'Nie udało się wczytać obserwacji.' : features.isFetching ? 'Wczytywanie obserwacji…' : `${enabled && !features.isError ? features.data?.features.length ?? 0 : 0} obserwacji w widocznym obszarze`}</span>{heatmap && precision!=='COARSE' && <span className="heatmap-legend">Mniej <i /> Więcej obserwacji</span>}</div>
       {(!bbox || features.data?.truncated) && <p className="stage-note">Przybliż mapę. Mapa pokazuje maksymalnie 1000 obserwacji w widocznym obszarze. Statystyki liczą wszystkie pasujące wpisy.</p>}
     </section>
     <section className="card nearby-panel"><div className="section-title"><h2>Znaleziska w pobliżu</h2><span>Odległość w metrach</span></div><p className="photo-help">Wskaż środek wyszukiwania na mapie lub użyj swojej lokalizacji. Obowiązują wybrane wyżej filtry gatunku i dat; obszar widoku mapy nie ogranicza tego wyszukiwania.</p>
