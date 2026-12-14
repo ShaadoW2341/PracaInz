@@ -35,10 +35,10 @@ it('odbiorca nie dostaje kontrolek edycji ani zapytań o prywatne zdjęcia',asyn
   expect(await screen.findByText('Mapa od: Wlasciciel · tylko odczyt')).toBeInTheDocument();
   expect(screen.getByTestId('map')).toHaveAttribute('data-readonly','true');
   for(const name of ['Nowa mapa','Dodaj znalezisko','Ustawienia mapy','Udostępnij'])expect(screen.queryByRole('button',{name})).not.toBeInTheDocument();
+  expect(await screen.findByText('Wiadomość dla odbiorcy')).toBeInTheDocument();
   fireEvent.click(await screen.findByRole('button',{name:/Borowik/}));
   expect(await screen.findByText('Notatki są prywatne w trybie przybliżonym.')).toBeInTheDocument();
   expect(screen.queryByRole('button',{name:'Edytuj'})).not.toBeInTheDocument();
-  expect(await screen.findByText('Wiadomość dla odbiorcy')).toBeInTheDocument();
   expect(images).not.toHaveBeenCalled();
   expect(screen.getByTestId('map')).toHaveAttribute('data-approximate','true');
   expect(screen.queryByText(/52.705000/)).not.toBeInTheDocument();

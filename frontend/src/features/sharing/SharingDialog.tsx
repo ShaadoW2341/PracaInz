@@ -4,8 +4,8 @@ import { EditorDialog } from '../../components/EditorDialog';
 import type { MushroomMap } from '../maps/api';
 import * as api from './api';
 
-import { FindingNote } from './FindingNote';
-export function SharingDialog({ map, observation, onClose }: { map: MushroomMap; observation?: {id:string;speciesName:string;observedOn:string}; onClose: () => void }) {
+import { MapShareNote } from './MapShareNote';
+export function SharingDialog({ map, onClose }: { map: MushroomMap; onClose: () => void }) {
   const [note,setNote]=useState('');
   const [editingShare,setEditingShare]=useState<string>();
   const client = useQueryClient();
@@ -25,7 +25,7 @@ export function SharingDialog({ map, observation, onClose }: { map: MushroomMap;
   const matches = useQuery({ queryKey: ['sharing-users', query], queryFn: () => api.searchUsers(query), enabled: query.length >= 3 && !recipient, retry: false });
   const list = useQuery({ queryKey: ['shares', map.id, page], queryFn: () => api.shares(map.id, page), retry: false });
   function refresh() { void client.invalidateQueries({ queryKey: ['shares', map.id] }); }
-  const create = useMutation({ mutationFn: () => observation && note.trim() ? api.createShare(map.id, recipient!.username, precision, confirmed,{observationId:observation.id,note}) : api.createShare(map.id, recipient!.username, precision, confirmed), onSuccess: () => {
+  const create = useMutation({ mutationFn: () => note.trim() ? api.createShare(map.id, recipient!.username, precision, confirmed,note) : api.createShare(map.id, recipient!.username, precision, confirmed), onSuccess: () => {
     setNote(''); setRecipient(undefined); setSearch(''); setPrecision('COARSE'); setConfirmed(false); setPage(0); setNotice('Mapa została udostępniona.'); refresh();
   } });
   const change = useMutation({ mutationFn: async (value: { share: api.Share; type: 'coarse' | 'exact' | 'revoke' }) => {
@@ -40,8 +40,7 @@ export function SharingDialog({ map, observation, onClose }: { map: MushroomMap;
 
   return <EditorDialog label="Udostępnij mapę" busy={busy} onClose={onClose}>
     <section className="card editor-card sharing-editor"><h2>Udostępnij mapę</h2><p className="editor-intro">{map.name}</p>
-      <p className="sharing-note">Odbiorca otrzyma dostęp tylko do odczytu. Zdjęcia pozostają prywatne. W trybie przybliżonym notatki i opis mapy również pozostają prywatne.</p>
-      {observation ? <p><strong>{observation.speciesName}</strong> · {observation.observedOn}</p> : <p className="photo-help">Aby dołączyć notatkę dla odbiorcy, wybierz znalezisko na mapie.</p>}
+      <p className="sharing-note">Odbiorca otrzyma dostęp tylko do odczytu. Zdjęcia pozostają prywatne. W trybie przybliżonym notatki przy znaleziskach i opis mapy pozostają prywatne.</p>
       <form className="map-form" onSubmit={submit}>
         <label>Nazwa użytkownika<input value={search} maxLength={32} autoComplete="off" disabled={busy} placeholder="Wpisz co najmniej 3 znaki"
           onChange={event => { setNote(''); setSearch(event.target.value); setRecipient(undefined); create.reset(); setNotice(''); }} /></label>
@@ -51,7 +50,7 @@ export function SharingDialog({ map, observation, onClose }: { map: MushroomMap;
           {matches.data?.map(user => <button key={user.id} type="button" disabled={busy} onClick={() => { setRecipient(user); setSearch(user.username); }}>{user.username}</button>)}
         </div>}
         {recipient && <p className="share-recipient">Wybrany odbiorca: <strong>{recipient.username}</strong></p>}
-        {observation && recipient && <label>Notatka przy znalezisku dla {recipient.username} (opcjonalna)<textarea maxLength={2000} disabled={busy} value={note} onChange={event=>setNote(event.target.value)} /></label>}
+        {recipient && <label>Notatka do mapy dla {recipient.username} (opcjonalna)<textarea maxLength={2000} disabled={busy} value={note} onChange={event=>setNote(event.target.value)} /></label>}
         <label>Dokładność lokalizacji<select value={precision} disabled={busy} onChange={event => { setPrecision(event.target.value as api.Precision); setConfirmed(false); }}>
           <option value="COARSE">Obszar — koło o średnicy 1 km</option><option value="EXACT">Dokładne współrzędne</option>
         </select></label>
@@ -73,10 +72,10 @@ export function SharingDialog({ map, observation, onClose }: { map: MushroomMap;
             if (share.precision === 'EXACT') change.mutate({share,type:'coarse'});
             else { setAction({share,type:'exact'}); setActionConfirmed(false); }
           }}>{share.precision === 'EXACT' ? 'Przybliż lokalizacje' : 'Udostępnij dokładne'}</button>
-          {observation && <button className="text-button" onClick={()=>setEditingShare(editingShare===share.id ? undefined : share.id)}>Notatka przy znalezisku</button>}
+          <button className="text-button" disabled={busy} onClick={()=>setEditingShare(editingShare===share.id ? undefined : share.id)}>Notatka do mapy</button>
           <button className="text-button danger" disabled={busy} onClick={() => { change.reset(); setAction({share,type:'revoke'}); setActionConfirmed(false); setNotice(''); }}>Cofnij dostęp</button>
         </div>
-        {observation && editingShare===share.id && <FindingNote key={share.id} map={map.id} observation={observation.id} share={share} />}
+        {editingShare===share.id && <MapShareNote key={share.id} map={map.id} share={share} />}
       </li>)}</ul>
       {action && <div className={action.type === 'exact' ? 'sharing-warning' : 'photo-confirmation'}>
         <p>{action.type === 'exact' ? `Udostępnić dokładne miejsca i notatki użytkownikowi ${action.share.username}? Może on zapisać te dane.` : `Cofnąć dostęp użytkownikowi ${action.share.username}?`}</p>

@@ -25,15 +25,15 @@ public class ShareController {
     @DeleteMapping("/maps/{map}/shares/{id}")
     public ResponseEntity<Void> revoke(@AuthenticationPrincipal SessionUser user,@PathVariable UUID map,@PathVariable UUID id) { service.revoke(user.id(),map,id); return ResponseEntity.noContent().build(); }
 
-    @GetMapping("/maps/{map}/observations/{observation}/recipient-note")
+    @GetMapping("/maps/{map}/recipient-note")
     public Note note(@AuthenticationPrincipal SessionUser user, @PathVariable UUID map,
-                     @PathVariable UUID observation, @RequestParam(required=false) UUID share) {
-        return service.note(user.id(), map, observation, share);
+                     @RequestParam(required=false) UUID share) {
+        return service.note(user.id(), map, share);
     }
 
-    @PatchMapping("/maps/{map}/observations/{observation}/recipient-note")
+    @PatchMapping("/maps/{map}/recipient-note")
     public Note saveNote(@AuthenticationPrincipal SessionUser user, @PathVariable UUID map,
-                         @PathVariable UUID observation, @RequestParam UUID share, @Valid @RequestBody Note note) {
-        return service.saveNote(user.id(), map, observation, share, note);
+                         @RequestParam UUID share, @Valid @RequestBody Note note) {
+        return service.saveNote(user.id(), map, share, note);
     }
 }

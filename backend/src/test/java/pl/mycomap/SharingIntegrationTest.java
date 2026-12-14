@@ -52,15 +52,15 @@ class SharingIntegrationTest {
         assertThat(data.get("precision").asText()).isEqualTo("COARSE");
         return UUID.fromString(data.get("id").asText());
     }
-    @Test void recipientNoteIsScopedToOneFindingAndOneActiveShare() throws Exception {
+    @Test void recipientNoteIsScopedToOneActiveMapShare() throws Exception {
         var owner=account(); var reader=account(); var other=account();
         var f=finding(owner);
         var created=mvc.perform(post("/api/maps/"+f.map()+"/shares").with(user(owner)).with(csrf())
                 .contentType("application/json").content(json.writeValueAsString(Map.of("username",reader.username(),
-                        "observationId",f.observation(),"note","Pierwsza wiadomość")))).andExpect(status().isCreated()).andReturn();
+                        "note","Pierwsza wiadomość")))).andExpect(status().isCreated()).andReturn();
         var shareId=json.readTree(created.getResponse().getContentAsString()).get("id").asText();
         share(owner,f,other);
-        String url="/api/maps/"+f.map()+"/observations/"+f.observation()+"/recipient-note";
+        String url="/api/maps/"+f.map()+"/recipient-note";
         assertThat(read(reader,url).get("text").asText()).isEqualTo("Pierwsza wiadomość");
         String edit=url+"?share="+shareId;
         String body="{\"text\":\"Obok polany\"}";
