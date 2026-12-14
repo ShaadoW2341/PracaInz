@@ -14,3 +14,16 @@ export async function uploadPhotos(observationId: string, files: File[]): Promis
     signal: AbortSignal.timeout(60000),
   });
 }
+
+export type SpeciesSuggestion = { scientificName: string; score: number };
+export async function identifyMushroom(file: File): Promise<SpeciesSuggestion[]> {
+  const csrf = await request<{ token: string; headerName: string }>('/api/auth/csrf');
+  const body = new FormData();
+  body.append('photo', file);
+  return request<SpeciesSuggestion[]>('/api/photos/identify', {
+    method: 'POST',
+    headers: { [csrf.headerName]: csrf.token },
+    body,
+    signal: AbortSignal.timeout(25000),
+  });
+}

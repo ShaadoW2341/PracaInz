@@ -4,6 +4,7 @@ import { ApiError } from '../../api/http';
 import { PhotoPicker } from '../photos/PhotoPicker';
 import { uploadPhotos } from '../photos/api';
 import * as api from './api';
+import { MushroomIdentification } from './MushroomIdentification';
 
 export type Coordinates = { latitude: number; longitude: number };
 export function ObservationForm({ mapId, species, initial, coordinates, onClose, onSaved, onPendingChange }: {
@@ -19,6 +20,7 @@ export function ObservationForm({ mapId, species, initial, coordinates, onClose,
   const [gpsPending,setGpsPending] = useState(false);
   const [validation,setValidation] = useState('');
   const [files,setFiles] = useState<File[]>([]);
+  const [photoSelection,setPhotoSelection] = useState(0);
   const saved = useRef<api.Observation | undefined>(initial);
   const [photoError,setPhotoError] = useState(false);
   const save = useMutation({ mutationFn: async (body: api.ObservationInput) => {
@@ -65,7 +67,9 @@ export function ObservationForm({ mapId, species, initial, coordinates, onClose,
       <div className="form-pair"><label>Szerokość GPS<input readOnly value={draft.latitude} placeholder="Wybierz lokalizację" /></label><label>Długość GPS<input readOnly value={draft.longitude} placeholder="Wybierz lokalizację" /></label></div>
       <p className="photo-help">Współrzędne są uzupełniane z wybranego punktu na mapie lub z GPS i służą tylko do podglądu.</p>
       <label>Notatka<textarea maxLength={2000} rows={3} value={draft.description} onChange={e=>setDraft({...draft,description:e.target.value})} /></label>
-      {!initial && <PhotoPicker files={files} onChange={setFiles} disabled={save.isPending} />}
+      {!initial && <PhotoPicker files={files} onChange={next=>{setFiles(next);if(next[0]!==files[0])setPhotoSelection(value=>value+1);}} disabled={save.isPending} />}
+      {!initial && files[0] && <MushroomIdentification key={photoSelection} file={files[0]} species={species} disabled={save.isPending}
+        onSelect={id=>setDraft(value=>({...value,speciesId:String(id)}))} />}
       {initial && <p className="photo-help">Zdjęcia możesz dodawać i usuwać w szczegółach znaleziska.</p>}
       {photoError && <p className="form-alert" role="status">Znalezisko jest zapisane, ale wysyłanie zdjęć nie zostało potwierdzone. Możesz ponowić zapis lub zamknąć formularz i sprawdzić zdjęcia w szczegółach.</p>}
       {(validation || save.error) && <p className="form-alert" role="alert">{validation || (save.error instanceof ApiError ? [save.error.message,...Object.values(save.error.fieldErrors)].join(' ') : save.error?.message)}</p>}
