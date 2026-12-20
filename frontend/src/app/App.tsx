@@ -7,6 +7,7 @@ import { EmailVerificationPage } from '../features/auth/EmailVerificationPage';
 import { PasswordResetPage } from '../features/auth/PasswordResetPage';
 import { AdminRoute } from '../features/admin/AdminRoute';
 import { AdminPage } from '../features/admin/AdminPage';
+import { MushroomIdentificationPage } from '../features/maps/MushroomIdentification';
 import { SharedMaps } from '../features/sharing/SharedMaps';
 import { lazy, Suspense } from 'react';
 const AnalyticsPage=lazy(()=>import('../features/analytics/AnalyticsPage').then(module=>({default:module.AnalyticsPage})));
@@ -24,6 +25,7 @@ export function App() {
       <Route path="/app/maps" element={<Home />} />
       <Route path="/app/maps/:id" element={<Home />} />
       <Route path="/app/maps/:id/analytics" element={<Suspense fallback={<main className="session-screen" role="status">Wczytywanie analizy…</main>}><AnalyticsPage /></Suspense>} />
+      <Route path="/app/identify" element={<MushroomIdentificationPage />} />
       <Route path="/app/shared" element={<SharedMaps />} />
       <Route element={<AdminRoute />}><Route path="/app/admin" element={<AdminPage />} /></Route>
     </Route>

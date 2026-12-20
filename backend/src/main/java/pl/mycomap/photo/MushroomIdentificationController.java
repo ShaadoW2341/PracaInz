@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 @RestController
 public class MushroomIdentificationController {
-    private static final URI ENDPOINT = URI.create("https://mushroom.kindwise.com/api/v1/identification");
+    private static final URI ENDPOINT = URI.create("https://mushroom.kindwise.com/api/v1/identification?details=common_names&language=pl");
     private final PhotoProcessor photos;
     private final ObjectMapper json;
     private final String key;
@@ -38,15 +38,22 @@ public class MushroomIdentificationController {
         this.key = key.strip();
     }
 
-    public record Suggestion(String scientificName, double score) {}
+    public record Suggestion(String scientificName, String polishName, double score) {}
 
     @PostMapping("/api/photos/identify")
-    public List<Suggestion> identify(@RequestPart MultipartFile photo) {
+    public List<Suggestion> identify(@RequestPart("photo") List<MultipartFile> files) {
         if (key.isEmpty()) {
             throw new ApiException(HttpStatus.CONFLICT, "IDENTIFICATION_DISABLED",
                     "Rozpoznawanie zdjęć jest jeszcze niedostępne.");
         }
-        byte[] image = photos.process(photo).image();
+        if (files.isEmpty() || files.size() > 3) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "IDENTIFICATION_PHOTO_COUNT",
+                    "Wybierz od jednego do trzech zdjęć tego samego grzyba.");
+        }
+        var images = new ArrayList<String>();
+        for (var file : files) {
+            images.add(Base64.getEncoder().encodeToString(photos.process(file).image()));
+        }
         long now = System.nanoTime();
         long previous = lastRequest.get();
         if (now - previous < TimeUnit.SECONDS.toNanos(20) || !lastRequest.compareAndSet(previous, now)) {
@@ -54,7 +61,7 @@ public class MushroomIdentificationController {
                     "Poczekaj chwilę przed kolejnym rozpoznaniem.");
         }
         try {
-            var body = json.writeValueAsString(Map.of("images", List.of(Base64.getEncoder().encodeToString(image))));
+            var body = json.writeValueAsString(Map.of("images", images));
             var request = HttpRequest.newBuilder(ENDPOINT)
                     .timeout(Duration.ofSeconds(15))
                     .header("Api-Key", key)
@@ -70,7 +77,7 @@ public class MushroomIdentificationController {
             for (var entry : suggestions) {
                 String name = entry.path("name").asText("").strip();
                 double score = entry.path("probability").asDouble(-1);
-                if (!name.isEmpty() && score >= 0 && score <= 1) result.add(new Suggestion(name, score));
+                if (!name.isEmpty() && score >= 0 && score <= 1) result.add(new Suggestion(name, polishName(entry.path("details")), score));
                 if (result.size() == 3) break;
             }
             return result;
@@ -80,6 +87,19 @@ public class MushroomIdentificationController {
             Thread.currentThread().interrupt();
             throw unavailable();
         }
+    }
+
+    private String polishName(com.fasterxml.jackson.databind.JsonNode details) {
+        var names = details.path("common_names");
+        if (names.isObject()) names = names.path("pl");
+        else if (!"pl".equals(details.path("language").asText("pl"))) return null;
+        if (names.isArray()) {
+            for (var candidate : names) {
+                String name = candidate.asText("").strip();
+                if (!name.isEmpty()) return name;
+            }
+        }
+        return null;
     }
 
     private ApiException unavailable() {

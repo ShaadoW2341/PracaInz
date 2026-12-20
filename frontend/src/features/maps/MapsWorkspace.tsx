@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../../components/Icon';
-import { Forest } from '../../components/Forest';
+import { DashboardSidebar } from '../../components/DashboardSidebar';
 import { MushroomIllustration } from '../../components/MushroomIllustration';
 import { useAuth } from '../auth/AuthProvider';
 import { ApiError } from '../../api/http';
@@ -82,11 +82,7 @@ export function MapsWorkspace() {
   },[accessLost,id,client]);
   if(accessLost)return <main className="session-screen"><h1>Mapa jest niedostępna</h1><p>Właściciel mógł usunąć mapę lub cofnąć Ci dostęp.</p><Link className="secondary-button" to="/app/shared">Udostępnione mi</Link><Link className="text-button" to="/app">Moje mapy</Link></main>;
 
-  return <div className="dashboard-shell"><aside className="sidebar">
-    <Link className="brand" to="/app"><span className="brand-icon"><Icon name="mushroom" size={35} /></span><span>MycoMap<span className="brand-period">.</span><small>Odkrywaj. Mapuj. Pamiętaj.</small></span></Link>
-    <p className="nav-caption">TWÓJ LEŚNY DZIENNIK</p><nav className="side-nav" aria-label="Nawigacja główna"><Link className={readOnly ? undefined : 'nav-active'} to="/app/maps"><Icon name="map" />Moje mapy<span className="nav-indicator" /></Link><Link className={readOnly ? 'nav-active' : undefined} to="/app/shared"><Icon name="share" />Udostępnione mi</Link><a href="#findings"><Icon name="pin" />Znaleziska</a>{auth.user?.role==='ADMIN' && <Link to="/app/admin"><Icon name="grid" />Administracja</Link>}</nav>
-    <div className="sidebar-bottom"><Forest /><blockquote>„Każde znalezisko<br />ma swoją historię.<br /><em>Zachowaj ją na mapie.</em>”</blockquote><div className="sidebar-foot"><Icon name="leaf" size={15} />Twoje miejsca zostają Twoje</div></div>
-  </aside><div className="workspace"><header className="topbar"><div className="breadcrumb">Mój dziennik <span>/</span><strong>{readOnly ? 'Udostępnione mi' : 'Moje mapy'}</strong></div><div className="topbar-right"><span className="profile-avatar"><Icon name="leaf" size={18} /></span><span className="profile-name">{auth.user?.username}<small>Twoja przestrzeń</small></span><button className="logout-button" onClick={()=>logout.mutate()} disabled={logout.isPending}>Wyloguj się</button></div></header>
+  return <div className="dashboard-shell"><DashboardSidebar active={readOnly ? 'shared' : 'maps'} admin={auth.user?.role==='ADMIN'} /><div className="workspace"><header className="topbar"><div className="breadcrumb">Mój dziennik <span>/</span><strong>{readOnly ? 'Udostępnione mi' : 'Moje mapy'}</strong></div><div className="topbar-right"><span className="profile-avatar"><Icon name="leaf" size={18} /></span><span className="profile-name">{auth.user?.username}<small>Twoja przestrzeń</small></span><button className="logout-button" onClick={()=>logout.mutate()} disabled={logout.isPending}>Wyloguj się</button></div></header>
   <main className="dashboard-main">
     <section className="page-heading"><div><p className="eyebrow">TWÓJ LEŚNY DZIENNIK</p><h1>{readOnly ? 'Mapa udostępniona' : 'Twoje leśne ścieżki'}<span>.</span></h1><p>{readOnly ? 'Przeglądaj znaleziska udostępnione przez właściciela.' : 'Zaznacz miejsce. Zapisz znalezisko. Wróć do wspomnień.'}</p></div>{!readOnly && <button className="auth-submit compact-button" onClick={()=>{setEditingMap(undefined);setEditor('map');setConfirmation(null);}}>Nowa mapa</button>}</section>
     {readOnly && <section className="shared-access-note"><div><strong>Mapa od: {selectedMap.data?.ownerUsername} · tylko odczyt</strong><p>{precision==='COARSE' ? 'Każde koło ma średnicę 1 km i obejmuje dokładne miejsce znaleziska. Notatki przy znaleziskach i zdjęcia pozostają prywatne.' : 'Właściciel udostępnił Ci dokładne współrzędne i notatki. Zdjęcia pozostają prywatne.'}</p></div><Link className="secondary-button" to="/app/shared">Wszystkie udostępnione</Link></section>}

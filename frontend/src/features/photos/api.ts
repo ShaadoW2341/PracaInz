@@ -15,11 +15,11 @@ export async function uploadPhotos(observationId: string, files: File[]): Promis
   });
 }
 
-export type SpeciesSuggestion = { scientificName: string; score: number };
-export async function identifyMushroom(file: File): Promise<SpeciesSuggestion[]> {
+export type SpeciesSuggestion = { scientificName: string; polishName?: string | null; score: number };
+export async function identifyMushroom(files: File[]): Promise<SpeciesSuggestion[]> {
   const csrf = await request<{ token: string; headerName: string }>('/api/auth/csrf');
   const body = new FormData();
-  body.append('photo', file);
+  files.forEach(file => body.append('photo', file));
   return request<SpeciesSuggestion[]>('/api/photos/identify', {
     method: 'POST',
     headers: { [csrf.headerName]: csrf.token },
