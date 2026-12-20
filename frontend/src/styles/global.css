@@ -568,3 +568,11 @@ h2 { font-size: 14px; font-weight: 600; color: #334431; }
   font-size: .75rem;
   font-weight: 600;
 }
+
+.mushroom-result-warning {
+  margin: 14px 0 10px;
+  padding: 12px 14px;
+  border-left: 4px solid #98631f;
+  color: #4a2d0b;
+  line-height: 1.55;
+}

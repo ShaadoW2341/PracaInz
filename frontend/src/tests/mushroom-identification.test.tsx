@@ -41,8 +41,7 @@ it('wysyła kilka ujęć na żądanie i pokazuje nazwy oraz podobne gatunki dla 
   expect(within(bolete).queryByText(/Muchomor plamisty/)).not.toBeInTheDocument();
   const unknown = screen.getByText('Brak polskiej nazwy w źródłach').closest('li')!;
   expect(within(unknown).getByText(/Brak informacji o jadalności/)).toBeVisible();
-  fireEvent.click(within(unknown).getByText('Z czym można pomylić ten gatunek?'));
-  expect(within(unknown).getByText(/nie zawiera porównań/)).toBeVisible();
+  expect(screen.getAllByText('Z czym można pomylić ten gatunek?')).toHaveLength(1);
   expect(screen.getByRole('heading',{name:'Atlas wybranych grzybów'})).toBeInTheDocument();
   const atlasCard = (name:string) => screen.getByRole('heading',{name}).closest('article')!;
   expect(within(atlasCard('Borowik szlachetny')).getByText('Sugestia modelu')).toBeVisible();

@@ -44,18 +44,18 @@ export function MushroomIdentificationPage() {
           onClick={()=>analysis.mutate(files)}>{analysis.isPending ? 'Rozpoznawanie…' : 'Zaproponuj gatunek ze zdjęć'}</button>
         {analysis.isError && <p className="form-alert" role="alert">{analysis.error.message}</p>}
         {analysis.data && <div aria-live="polite">
-          {analysis.data.length > 0 && <p className="photo-help">Dane Kindwise opisują sugerowany gatunek. Nie potwierdzają jadalności okazu ze zdjęcia.</p>}
-          {analysis.data.length===0 ? <p>Nie znaleziono sugestii.</p> : <ol className="mushroom-suggestions">{analysis.data.map(({scientificName, polishName, score, edibility})=>{
+          {analysis.data.length > 0 && <p className="sharing-warning mushroom-result-warning">Dane Kindwise opisują sugerowany gatunek. <strong>Nie potwierdzają jadalności okazu ze zdjęcia.</strong></p>}
+          {analysis.data.length===0 ? <p>Nie znaleziono sugestii.</p> : <ol className="mushroom-suggestions">{analysis.data.map(({scientificName, polishName, score, edibility}, index)=>{
             const local = catalog.data?.find(item=>normalize(item.latinName)===normalize(scientificName));
             const guide = fieldGuide.find(item=>normalize(item.scientificName)===normalize(scientificName));
-            const lookAlikes = findLookAlikes(scientificName);
+            const lookAlikes = index === 0 ? findLookAlikes(scientificName) : [];
             return <li key={scientificName}>
               <strong>{local?.polishName ?? guide?.polishName ?? (polishName || 'Brak polskiej nazwy w źródłach')}</strong>
               <span><i>{scientificName}</i> · wynik modelu {Math.round(score*100)}%</span>
               <span className="photo-help">
                 Jadalność sugerowanego gatunku (Kindwise): {edibilityLabels.get(edibility?.trim().toLowerCase() ?? '') ?? 'Brak informacji o jadalności'}
               </span>
-              <details className="mushroom-lookalikes">
+              {index === 0 && <details className="mushroom-lookalikes">
                 <summary>Z czym można pomylić ten gatunek?</summary>
                 {lookAlikes.length > 0 ? <>
                   <ul>{lookAlikes.map(other=><li key={other.scientificName}>
@@ -63,7 +63,7 @@ export function MushroomIdentificationPage() {
                   </li>)}</ul>
                   <a className="photo-help" href={lookAlikesSource}>Porównania gatunków w atlasie Lasów Państwowych</a>
                 </> : <p className="photo-help">Atlas MycoMap nie zawiera porównań dla tej sugestii.</p>}
-              </details>
+              </details>}
             </li>;
           })}</ol>}
         </div>}
