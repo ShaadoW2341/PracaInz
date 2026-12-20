@@ -15,7 +15,7 @@ export async function uploadPhotos(observationId: string, files: File[]): Promis
   });
 }
 
-export type SpeciesSuggestion = { scientificName: string; polishName?: string | null; score: number };
+export type SpeciesSuggestion = { scientificName: string; polishName?: string | null; score: number; edibility?: string | null };
 export async function identifyMushroom(files: File[]): Promise<SpeciesSuggestion[]> {
   const csrf = await request<{ token: string; headerName: string }>('/api/auth/csrf');
   const body = new FormData();

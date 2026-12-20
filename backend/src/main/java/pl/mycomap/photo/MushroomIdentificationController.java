@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 @RestController
 public class MushroomIdentificationController {
-    private static final URI ENDPOINT = URI.create("https://mushroom.kindwise.com/api/v1/identification?details=common_names&language=pl");
+    private static final URI ENDPOINT = URI.create("https://mushroom.kindwise.com/api/v1/identification?details=common_names,edibility&language=pl");
     private final PhotoProcessor photos;
     private final ObjectMapper json;
     private final String key;
@@ -38,7 +38,7 @@ public class MushroomIdentificationController {
         this.key = key.strip();
     }
 
-    public record Suggestion(String scientificName, String polishName, double score) {}
+    public record Suggestion(String scientificName, String polishName, double score, String edibility) {}
 
     @PostMapping("/api/photos/identify")
     public List<Suggestion> identify(@RequestPart("photo") List<MultipartFile> files) {
@@ -77,7 +77,10 @@ public class MushroomIdentificationController {
             for (var entry : suggestions) {
                 String name = entry.path("name").asText("").strip();
                 double score = entry.path("probability").asDouble(-1);
-                if (!name.isEmpty() && score >= 0 && score <= 1) result.add(new Suggestion(name, polishName(entry.path("details")), score));
+                if (!name.isEmpty() && score >= 0 && score <= 1) {
+                    var details = entry.path("details");
+                    result.add(new Suggestion(name, polishName(details), score, details.path("edibility").asText(null)));
+                }
                 if (result.size() == 3) break;
             }
             return result;
